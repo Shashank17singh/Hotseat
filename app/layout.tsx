@@ -4,6 +4,21 @@ import "./app.css";
 export const metadata: Metadata = {
   title: "Hotseat, AI mock interviews",
   description: "A spoken mock interview built from your resume, with honest feedback.",
+  openGraph: {
+    type: "website",
+    url: "https://hotseat-black-chi.vercel.app/",
+    siteName: "Hotseat",
+    title: "Hotseat, AI mock interviews",
+    description: "A spoken mock interview built from your resume, with honest feedback.",
+    images: [
+      {
+        url: "https://hotseat-black-chi.vercel.app/social-preview.png",
+        width: 1200,
+        height: 630,
+        alt: "Hotseat mock interview home page",
+      },
+    ],
+  },
 };
 
 export const viewport: Viewport = {
