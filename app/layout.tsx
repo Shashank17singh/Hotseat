@@ -4,6 +4,10 @@ import "./app.css";
 export const metadata: Metadata = {
   title: "Hotseat, AI mock interviews",
   description: "A spoken mock interview built from your resume, with honest feedback.",
+  twitter: {
+    card: "summary_large_image",
+    images: ["https://hotseat-black-chi.vercel.app/social-preview.png"],
+  },
   openGraph: {
     type: "website",
     url: "https://hotseat-black-chi.vercel.app/",
