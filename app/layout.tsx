@@ -1,12 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import "./app.css";
 
+const previewImage = "https://hotseat-black-chi.vercel.app/social-preview.png";
+
 export const metadata: Metadata = {
   title: "Hotseat, AI mock interviews",
   description: "A spoken mock interview built from your resume, with honest feedback.",
   twitter: {
     card: "summary_large_image",
-    images: ["https://hotseat-black-chi.vercel.app/social-preview.png"],
+    images: [previewImage],
   },
   openGraph: {
     type: "website",
@@ -16,7 +18,7 @@ export const metadata: Metadata = {
     description: "A spoken mock interview built from your resume, with honest feedback.",
     images: [
       {
-        url: "https://hotseat-black-chi.vercel.app/social-preview.png",
+        url: previewImage,
         width: 1200,
         height: 630,
         alt: "Hotseat mock interview home page",
