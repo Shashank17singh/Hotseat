@@ -279,3 +279,10 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+
+
+## Audio and personalized practice
+
+Use **Settings → Interviewer voice → Play a sample** to check the English (India) voice. Hotseat uses another available English voice if your device lacks an Indian English voice.
+
+Enable **Settings → Practice recommendations** to suggest a focused drill when recent interviews at the same role, level, difficulty, format, and scoring mode show a recurring weak skill.
