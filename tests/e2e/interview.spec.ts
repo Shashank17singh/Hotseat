@@ -1278,3 +1278,48 @@ test("security headers are set", async ({ request }) => {
   expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(headers["x-content-type-options"]).toBe("nosniff");
 });
+
+for (const [provider, label, key, wrong] of [
+  ["openai", "OpenAI", "sk-proj-example", "sk-ant-api03-mistake"],
+  ["anthropic", "Claude", "sk-ant-api03-example", "sk-proj-mistake"],
+]) {
+  test(`personal ${label} connects, keeps its key in the tab and sends only text`, async ({ page }) => {
+    await fakeMic(page, 0.3);
+    let uploads = 0;
+    page.on("request", (request) => { if (request.url().endsWith("/api/transcribe")) uploads++; });
+    await page.route("**/api/connection", (route) => route.fulfill({ json: { provider, model: "test-model" } }));
+    await page.goto("/settings");
+    const picker = page.getByLabel("Personal AI provider");
+    await picker.selectOption(provider);
+    const input = page.getByLabel(label + " API key", { exact: true });
+    await input.fill(wrong);
+    const check = page.getByRole("button", { name: "Test connection" });
+    await expect(check).toBeDisabled();
+    await input.fill(key);
+    await page.reload();
+    await expect(input).toHaveValue(key);
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(key);
+    const ping = page.waitForRequest("**/api/connection");
+    await check.click();
+    expect((await ping).headers()[`x-${provider}-key`]).toBe(key);
+    await expect(page.locator("#key-status [role=status]")).toContainText("Connected to " + label);
+    await page.getByRole("link", { name: "Set up an AI interview" }).click();
+    await expect(page.getByText(`Using your ${label} key.`, { exact: false })).toBeVisible();
+    const plan = page.waitForRequest("**/api/plan");
+    await startInterview(page);
+    const request = await plan;
+    expect(request.headers()["x-hotseat-provider"]).toBe(provider);
+    expect(request.headers()[`x-${provider}-key`]).toBe(key);
+    expect(Object.keys(request.headers()).filter((name) => name.endsWith("-key"))).toEqual([`x-${provider}-key`]);
+    expect(request.postData()).not.toContain(key);
+    await page.getByRole("button", { name: "Begin interview" }).click();
+    await waitForTurn(page);
+    await speakAnswer(page);
+    await expect(page.getByRole("button", { name: "Retry transcription" })).toHaveCount(0);
+    expect(uploads).toBe(0);
+    await page.goto("/settings");
+    await picker.selectOption("groq");
+    await expect(page.getByLabel("Groq API key")).toHaveValue("");
+    expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(key);
+  });
+}

@@ -2,15 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { mediaMessage, useLevel, useMedia } from "@/hooks/useMedia";
-import { speak } from "@/lib/speech";
-import { readSettings } from "@/lib/storage";
+import { VoiceSample } from "@/components/VoiceSample";
 
 export function SpeakerTest() {
-  function playSample() {
-    const { voiceURI, speechRate } = readSettings();
-    speak("This is how your interviewer will sound.", { voiceURI, rate: speechRate });
-  }
-  return <button type="button" className="btn" onClick={playSample}>Test speaker</button>;
+  return <VoiceSample />;
 }
 
 export function DeviceCheck({ audioOnly }: { audioOnly: boolean }) {

@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: "/voice/v1/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         source: "/:path*",
         headers: [
           { key: "Content-Security-Policy", value: csp },

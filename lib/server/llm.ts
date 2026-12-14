@@ -1,6 +1,6 @@
 import OpenAI, { APIConnectionError, APIError, toFile } from "openai";
 import type { z } from "zod";
-import type { ConnectionResult, PersonalKey } from "../ai-access";
+import { AI_PROVIDERS, usesBrowserCaptions, type ConnectionResult, type PersonalKey } from "../ai-access";
 import { LIMITS } from "../types";
 import type { Transcription } from "../types";
 import { ApiError } from "./errors";
@@ -9,7 +9,12 @@ import { mockCompletion, mockTranscript } from "./mock";
 export type Task = "profile" | "plan" | "turn" | "report" | "course" | "course_review" | "lesson" | "lesson_review" | "check";
 type Tier = "fast" | "deep";
 
-type Provider = { name: string; client: OpenAI; models: Record<Tier, string> };
+type Provider = {
+  models: Record<Tier, string>;
+} & (
+  | { name: "groq" | "gemini" | "local" | "openai"; client: OpenAI }
+  | { name: "anthropic"; key: string }
+);
 
 const TIMEOUT_MS = 45_000;
 
@@ -18,6 +23,23 @@ export function sharedCloudEnabled() {
 }
 
 function providers(visitorKey?: PersonalKey, maxRetries = 1): Provider[] {
+  // Personal-only integrations. No server credentials or user-provided endpoints.
+  if (visitorKey?.provider === "openai") {
+    const model = "gpt-5.4-mini";
+    return [{
+      name: "openai",
+      client: new OpenAI({
+        apiKey: visitorKey.key, baseURL: "https://api.openai.com/v1",
+        organization: null, project: null, logLevel: "off",
+        fetchOptions: { redirect: "error", cache: "no-store" }, maxRetries, timeout: TIMEOUT_MS,
+      }),
+      models: { fast: model, deep: model },
+    }];
+  }
+  if (visitorKey?.provider === "anthropic") {
+    const model = "claude-haiku-5-5";
+    return [{ name: "anthropic", key: visitorKey.key, models: { fast: model, deep: model } }];
+  }
   const local = process.env.HOTSEAT_LOCAL_MODEL?.trim();
   if (local && !visitorKey) {
     return [{
@@ -79,8 +101,12 @@ function isRetryableElsewhere(error: unknown) {
 }
 
 function toApiError(error: unknown): ApiError {
+  if (error instanceof APIError && (error.code === "insufficient_quota" || error.status === 402 ||
+    (error.status === 400 && /credit balance/i.test(error.message)))) {
+    return new ApiError("upstream", "Your API account has insufficient credit. Check billing with your provider.");
+  }
   if (error instanceof APIError && error.status === 429) {
-    const retryAfter = Number(error.headers?.get("retry-after"));
+    const retryAfter = Number(error.headers?.get("retry-after") ?? 30);
     return new ApiError("rate_limited", "The AI service hit its rate limit.", Number.isFinite(retryAfter) ? retryAfter : 30);
   }
   if (error instanceof APIError && (error.status === 401 || error.status === 403 ||
@@ -94,6 +120,30 @@ function toApiError(error: unknown): ApiError {
 }
 
 async function callModel(provider: Provider, tier: Tier, system: string, user: string, maxTokens: number, temperature?: number) {
+  if (provider.name === "anthropic") {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: {
+        authorization: `Bearer ${provider.key}`,
+        "anthropic-version": "2026-10-21",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model: provider.models[tier], max_tokens: maxTokens,
+        system: `${system}\nReturn only one JSON object, with no Markdown or commentary.`,
+        messages: [{ role: "user", content: user }],
+        output_config: { effort: "low" },
+      }),
+    });
+    if (!response.ok) {
+      // Keep upstream bodies (which can quote the key or interview) out of errors and logs.
+      const credit = response.status === 400 && /credit balance/i.test(await response.text());
+      throw new APIError(credit ? 402 : response.status, {}, "Claude request failed", response.headers);
+    }
+    const result: { content: { type: string; text?: string }[] } = await response.json();
+    return result.content.filter((block) => block.type === "text").map((block) => block.text).join("");
+  }
+
   const response = await provider.client.chat.completions.create({
     model: provider.models[tier],
     messages: [
@@ -101,8 +151,8 @@ async function callModel(provider: Provider, tier: Tier, system: string, user: s
       { role: "user", content: user },
     ],
     response_format: { type: "json_object" },
-    ...(provider.name === "groq" ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
-    ...(temperature === undefined ? {} : { temperature }),
+    ...(provider.name === "groq" || provider.name === "openai" ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
+    ...(provider.name === "openai" ? { store: false } : temperature === undefined ? {} : { temperature }),
   });
   return response.choices[0]?.message?.content ?? "";
 }
@@ -140,7 +190,7 @@ export async function completeJson<S extends z.ZodType>(options: {
 
   const available = providers(apiKey);
   if (available.length === 0) {
-    throw new ApiError("no_key", "No AI key is configured. Add a Groq or Gemini key in Settings.");
+    throw new ApiError("no_key", "No AI key is configured. Add your API key in Settings.");
   }
 
   let lastError: unknown;
@@ -188,8 +238,8 @@ export function spokenText(result: { text: string; segments?: { text: string; no
 }
 
 export async function transcribe(audio: File, apiKey?: PersonalKey): Promise<Transcription> {
-  if (apiKey?.provider === "gemini") {
-    throw new ApiError("no_key", "Gemini interviews use browser captions. Review the captions or type your answer.");
+  if (apiKey && usesBrowserCaptions(apiKey.provider)) {
+    throw new ApiError("no_key", `${AI_PROVIDERS[apiKey.provider].name} interviews use browser captions. Review the captions or type your answer.`);
   }
   if (isMock()) return mockTranscript();
 

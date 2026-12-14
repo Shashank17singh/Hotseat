@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { voiceChunks } from "@/lib/india-voice";
 import { indianEnglishVoices, speak } from "@/lib/speech";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -35,5 +36,21 @@ describe("interviewer voice", () => {
     vi.stubGlobal("SpeechSynthesisUtterance", class {});
     await expect(speak("Test.").finished).resolves.toBe(false);
     expect(spoken).not.toHaveBeenCalled();
+  });
+});
+
+describe("Indian English voice input", () => {
+  it("reads common interview terms and numbers aloud", () => {
+    const text = voiceChunks("Can your C++ API handle 1,00,000 calls with 99.9% uptime?").join(" ");
+    expect(text).toContain("C plus plus A P I");
+    expect(text).toContain("one lakh");
+    expect(text).toContain("ninety nine point nine percent");
+  });
+
+  it("bounds each chunk without losing the end of a long question", () => {
+    const chunks = voiceChunks("Describe ".repeat(100) + "the outcome?");
+    expect(chunks.every((chunk) => chunk.length <= 100)).toBe(true);
+    expect(chunks.join(" ")).toBe("Describe ".repeat(100) + "the outcome?");
+    expect(voiceChunks("...")).toEqual([]);
   });
 });

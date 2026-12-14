@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AI_PROVIDERS, keyProblem } from "@/lib/ai-access";
+import { AI_PROVIDERS, keyProblem, PROVIDER_IDS, usesBrowserCaptions } from "@/lib/ai-access";
 import type { AIProvider, PersonalKey } from "@/lib/ai-access";
 import { checkConnection } from "@/lib/api-client";
 import { readPersonalKey, writePersonalKey } from "@/lib/storage";
@@ -69,15 +69,14 @@ export function ProviderSettings({ disabled }: { disabled: boolean }) {
     <section className="section" aria-labelledby="key-head">
       <h2 id="key-head">AI access</h2>
       <p className="section__note">{personal
-        ? personal.key && !problem ? `This tab uses your ${info.name} quota for AI interviews and lessons.` : `Enter a ${info.name} key to use AI in this tab.`
+        ? personal.key && !problem ? `This tab uses your ${info.name} quota for AI interviews and lessons.` : `Enter your ${info.name} key to use AI in this tab.`
         : `${defaultAccess} Add a personal key to use your own quota.`}</p>
       <div className="grid-2">
         <div className="field">
           <label className="field__label" htmlFor="provider">Personal AI provider</label>
           <select id="provider" className="input" value={provider} disabled={disabled}
             onChange={(event) => change({ provider: event.target.value as AIProvider, key: "" })}>
-            <option value="groq">Groq</option>
-            <option value="gemini">Google Gemini</option>
+            {PROVIDER_IDS.map((id) => <option key={id} value={id}>{AI_PROVIDERS[id].label}</option>)}
           </select>
           <p className="field__help"><a href={info.keys} target="_blank" rel="noreferrer">Manage {info.name} keys</a></p>
         </div>
@@ -108,8 +107,9 @@ export function ProviderSettings({ disabled }: { disabled: boolean }) {
           : status.busy ? <p className="field__help">Checking {info.name}…</p> : null}
       </div>
       <div id="key-help" className="field__help provider-help">
-        <p>Your browser reads the file locally and keeps the key in this tab. Hotseat’s server forwards the key to {info.name}. Testing uses one short request.</p>
-        <p>{provider === "gemini" ? "Gemini receives text. Browser captions may process audio online. You can also type." :
+        <p>This tab stores your key for the session. Hotseat’s server forwards it only to {info.name}. Testing makes one short API request.</p>
+        {(provider === "openai" || provider === "anthropic") && <p>API charges are separate from your {provider === "openai" ? "ChatGPT" : "Claude"} subscription. Use a dedicated key and remove it when you finish.</p>}
+        <p>{usesBrowserCaptions(provider) ? `${info.name} receives text only. Your browser may process live captions online. You can also type.` :
           "Groq transcribes recorded answers. You can also type."}</p>
       </div>
       {personal?.key && !error && !status.busy && <Link className="provider-setup" href="/setup?review=ai">Set up an AI interview</Link>}

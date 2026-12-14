@@ -2,14 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { TopBar } from "@/components/TopBar";
-import { indianEnglishVoices, speak } from "@/lib/speech";
+import { VoiceSample } from "@/components/VoiceSample";
 import { clearRecordings, DEFAULT_SETTINGS, deleteEverything, readSettings, recordingUsage, writeSettings } from "@/lib/storage";
 import type { Settings } from "@/lib/storage";
 import { ProviderSettings } from "./ProviderSettings";
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletion, setDeletion] = useState<"idle" | "busy" | "done" | "failed">("idle");
   const [usage, setUsage] = useState<{ count: number; bytes: number } | null>();
@@ -20,11 +19,6 @@ export default function SettingsPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSettings(readSettings());
     recordingUsage().then(setUsage, () => setUsage(null));
-    const load = () => setVoices(indianEnglishVoices());
-    load();
-    if (typeof speechSynthesis === "undefined") return;
-    speechSynthesis.addEventListener("voiceschanged", load);
-    return () => speechSynthesis.removeEventListener("voiceschanged", load);
   }, []);
 
   function update(patch: Partial<Settings>) {
@@ -71,21 +65,15 @@ export default function SettingsPage() {
 
         <section className="section" aria-labelledby="voice-head">
           <h2 id="voice-head">Interviewer voice</h2>
-          <p className="section__note">Hotseat prefers English (India). Voice options come from your device.</p>
-          <div className="field">
-            <label className="field__label" htmlFor="voice">Voice</label>
-            <select id="voice" className="input" value={voices.some((voice) => voice.voiceURI === settings.voiceURI) ? settings.voiceURI : ""} disabled={!voices.length} onChange={(event) => update({ voiceURI: event.target.value })}>
-              <option value="">Default English (India) voice</option>
-              {voices.map((voice) => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}
-            </select>
-          </div>
-          {!voices.length && <p className="field__help">No English (India) voice is available. Hotseat will use an available English voice for playback.</p>}
+          <p className="section__note"><strong>Maya · English (India)</strong></p>
+          <p className="field__help">Hotseat downloads the built-in voice automatically for your first sample or spoken interview. Allow about 106 MB. Your browser saves the files for later and reads the questions aloud locally. If the voice fails, Hotseat tries browser speech.</p>
           <div className="field">
             <label className="field__label" htmlFor="rate">Speed: {settings.speechRate.toFixed(1)}x</label>
             <input id="rate" type="range" min={0.7} max={1.4} step={0.1} value={settings.speechRate} onChange={(event) => update({ speechRate: Number(event.target.value) })} />
           </div>
           <div className="btn-row" style={{ marginTop: "var(--space-md)" }}>
-            <button type="button" className="btn" onClick={() => speak("Tell me about a project you are proud of.", { voiceURI: settings.voiceURI, rate: settings.speechRate })}>Play a sample</button>
+            <VoiceSample settings />
+            <a className="field__help" href="/voice/NOTICE.txt" target="_blank" rel="noreferrer">Voice credits</a>
           </div>
         </section>
 
@@ -98,7 +86,7 @@ export default function SettingsPage() {
           <h2 id="room-head">In the room</h2>
           <Toggle id="speak" label="Read questions aloud" help="Turn off to read them on screen." checked={settings.speakQuestions} onChange={(speakQuestions) => update({ speakQuestions })} />
           <Toggle id="subtitles" label="Show subtitles" help="Shows what the interviewer is saying as it speaks." checked={settings.showSubtitles} onChange={(showSubtitles) => update({ showSubtitles })} />
-          <Toggle id="clips" label="Keep recordings of my answers" help="Save submitted recordings in this browser for replay. AI transcription sends a separate audio track to Groq." checked={settings.recordVideo} onChange={(recordVideo) => update({ recordVideo })} />
+          <Toggle id="clips" label="Keep recordings of my answers" help="Save submitted recordings in this browser for replay. If you use Groq transcription, Hotseat sends a separate audio track to Groq." checked={settings.recordVideo} onChange={(recordVideo) => update({ recordVideo })} />
           <Toggle id="presence" label="Estimate how often I face the camera" help="Runs on this device and downloads a small model once. An estimate from head position, never part of your score." checked={settings.cameraPresence} onChange={(cameraPresence) => update({ cameraPresence })} />
         </section>
 
@@ -121,7 +109,7 @@ export default function SettingsPage() {
           <ul className="list">
             <li>Video stays in this browser and is never uploaded.</li>
             <li>Guided practice uses self-ratings and skips AI requests. Optional voice rehearsal uses your browser’s caption service.</li>
-            <li>AI interviews send text to the configured model. Groq transcription sends answer audio to Groq. Personal Gemini sessions use browser captions or typing.</li>
+            <li>AI interviews send text to the configured model. Groq transcription sends answer audio to Groq. Gemini, OpenAI and Claude receive text only. You can use browser captions or type.</li>
             <li>To fact-check a lesson, only the skill&apos;s name, such as FastAPI, is sent to Context7 to find its documentation.</li>
             <li>In Chrome and Edge, live captions are processed by your browser&apos;s speech service.</li>
             <li>This site has no accounts or database, so reports and courses exist only on this device.</li>
@@ -129,7 +117,7 @@ export default function SettingsPage() {
           <div className="btn-row" style={{ marginTop: "var(--space-md)" }}>
             {confirmDelete ? (
               <>
-                <span>Delete all interviews, reports, recordings, courses, settings, your saved API key and this tab’s setup draft?</span>
+                <span>Delete all interviews, reports, recordings, courses, settings, the cached voice, your saved API key and this tab’s setup draft?</span>
                 <button type="button" className="btn btn--danger" disabled={deletion === "busy"} onClick={() => void wipe()}>Delete everything</button>
                 <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => setConfirmDelete(false)}>Keep them</button>
               </>

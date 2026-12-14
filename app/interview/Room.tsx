@@ -16,6 +16,7 @@ import { buildMetrics } from "@/lib/metrics";
 import { CAMERA_CUE_LABELS } from "@/lib/presence";
 import { buildTurnRequest, currentQuestion, currentTurn, initialState, reduce } from "@/lib/session";
 import type { Phase } from "@/lib/session";
+import { enableVoiceAudio, prepareVoice, skipVoiceDownload, watchVoice } from "@/lib/india-voice";
 import { speak, splitSentences } from "@/lib/speech";
 import { readSettings, saveSession, writeSettings } from "@/lib/storage";
 import { deviceModeOf, LIMITS } from "@/lib/types";
@@ -60,6 +61,15 @@ export function Room({ session }: { session: Session }) {
   const [subtitle, setSubtitle] = useState({ spoken: "", sentence: "" });
   const [replaying, setReplaying] = useState(false);
   const [clarifying, setClarifying] = useState(false);
+  const [voiceProgress, setVoiceProgress] = useState(0);
+  const preparingVoice = settings.speakQuestions && voiceProgress >= 0 && voiceProgress < 100;
+  useEffect(() => {
+    if (!settings.speakQuestions) return;
+    const unsubscribe = watchVoice(setVoiceProgress);
+    void prepareVoice(true);
+    return unsubscribe;
+  }, [settings.speakQuestions]);
+
   const [speechFailure, setSpeechFailure] = useState<string>();
   const [activityMessage, setActivityMessage] = useState("");
 
@@ -315,6 +325,13 @@ export function Room({ session }: { session: Session }) {
               </div>
               {inLobby && <p className="host__intro">{isResume ? "We’ll continue where you left off." :
                 `I’m Maya. We’ll discuss your experience and work through ${session.plan.questions.length} questions for the ${session.config.role} role.`}</p>}
+              {inLobby && settings.speakQuestions && <div className="field__help" role="status">
+                {preparingVoice ? <div className="btn-row">
+                  <span>Preparing English (India) · {voiceProgress}%</span>
+                  <button className="btn" type="button" onClick={skipVoiceDownload}>Skip download</button>
+                </div> : voiceProgress === 100 ? "English (India) voice ready" :
+                  "Built-in voice unavailable. Hotseat will try browser speech."}
+              </div>}
               {inLobby && !isResume && <label className="host__mode">
                 <input type="checkbox" checked={full} onChange={(event) => setFull(event.target.checked)} />
                 <span><strong>Full interview</strong>
@@ -449,7 +466,7 @@ export function Room({ session }: { session: Session }) {
             )}
             {(recording || captions) && (
               <div className="room__captions" aria-live="off">
-                {captions || "Live captions appear here where your browser supports them. Your transcript is still made when you stop."}
+                {captions || "Live captions appear here if your browser supports them. You can review or type your answer when you stop."}
               </div>
             )}
             <Brief session={state.session} active={!inLobby} full={full} />
@@ -484,7 +501,10 @@ export function Room({ session }: { session: Session }) {
 
         <div className="btn-row room__actions">
           {phase === "finished" && settings.speakQuestions && spoken && <button type="button" className="btn" onClick={() => closing.current?.cancel()}>Continue to review</button>}
-          {phase === "ready" && <button type="button" className="btn btn--primary btn--large" onClick={() => dispatch({ type: "begin", full })}>{isResume ? "Resume interview" : "Begin interview"}<Icon name="next" /></button>}
+          {phase === "ready" && <button type="button" className="btn btn--primary btn--large" disabled={preparingVoice} onClick={() => {
+            if (settings.speakQuestions) enableVoiceAudio();
+            dispatch({ type: "begin", full });
+          }}>{isResume ? "Resume interview" : "Begin interview"}<Icon name="next" /></button>}
           {wrapped && phase === "answering" && <button type="button" className="btn btn--primary btn--large" onClick={skip}>Continue to review<Icon name="next" /></button>}
 
           {phase === "asking" && <button type="button" className="btn" onClick={() => dispatch({ type: "spoken" })}>Skip to answer</button>}

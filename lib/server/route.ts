@@ -1,5 +1,5 @@
 import { ZodError } from "zod";
-import { AI_PROVIDERS, keyProblem, PROVIDER_HEADER } from "../ai-access";
+import { AI_PROVIDERS, keyProblem, PROVIDER_HEADER, PROVIDER_IDS } from "../ai-access";
 import type { PersonalKey } from "../ai-access";
 import { ApiError } from "./errors";
 import { checkRateLimit } from "./rate-limit";
@@ -10,17 +10,15 @@ type Context = { apiKey?: PersonalKey };
 
 function personalKey(headers: Headers): PersonalKey | undefined {
   const selected = headers.get(PROVIDER_HEADER);
-  const groq = headers.get(AI_PROVIDERS.groq.header);
-  const gemini = headers.get(AI_PROVIDERS.gemini.header);
+  const supplied = PROVIDER_IDS.filter((id) => headers.has(AI_PROVIDERS[id].header));
   // Missing headers must never silently switch a personal request to shared billing.
-  if (groq === null && gemini === null) {
+  if (!supplied.length) {
     if (selected === "shared") return;
     throw new ApiError("no_key", "No personal key received. Reload Hotseat or check your key in Settings.");
   }
-  if (groq !== null && gemini !== null) throw new ApiError("invalid", "Choose one AI provider.");
-  const result: PersonalKey = groq !== null
-    ? { provider: "groq", key: groq.trim() }
-    : { provider: "gemini", key: gemini?.trim() ?? "" };
+  if (supplied.length !== 1) throw new ApiError("invalid", "Choose one AI provider.");
+  const [provider] = supplied;
+  const result: PersonalKey = { provider, key: headers.get(AI_PROVIDERS[provider].header)?.trim() ?? "" };
   if (selected !== null && selected !== result.provider) {
     throw new ApiError("invalid", "The personal key does not match the selected provider.");
   }

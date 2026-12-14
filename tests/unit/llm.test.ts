@@ -146,6 +146,79 @@ describe("connection test", () => {
   });
 });
 
+for (const [provider, model, url, key] of [
+  ["openai", "gpt-5.4-mini", "https://api.openai.com/v1/chat/completions", "sk-proj-test"],
+  ["anthropic", "claude-haiku-5-5", "https://api.anthropic.com/v1/messages", "sk-ant-api03-test"],
+] as const) {
+  const headers = { "x-hotseat-provider": provider, [`x-${provider}-key`]: key };
+  const probe = () => connect(new Request("http://test/api/connection", { method: "POST", headers, body: "private input" }));
+  const reply = (text: string) => provider === "openai" ? completion(text) :
+    Response.json({ content: [{ type: "thinking", thinking: "private" }, { type: "text", text }] });
+
+  describe(`personal ${provider}`, () => {
+    beforeEach(() => {
+      vi.stubEnv("GROQ_API_KEY", "shared");
+      vi.stubEnv("GEMINI_API_KEY", "shared-google");
+      vi.stubEnv("HOTSEAT_LOCAL_MODEL", "local-test");
+      vi.stubEnv("OPENAI_BASE_URL", "https://example.invalid");
+      vi.stubEnv("OPENAI_PROJECT_ID", "owner");
+    });
+
+    it("tests one request on the chosen model and returns only its identity", async () => {
+      fetchMock.mockResolvedValueOnce(reply('{"ok":true,"extra":"secret"}'));
+      expect(await (await probe()).json()).toEqual({ provider, model });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [target, init] = fetchMock.mock.calls[0];
+      expect(String(target)).toBe(url);
+      expect(init?.redirect).toBe("error");
+      expect(init?.cache).toBe("no-store");
+      const outgoing = new Headers(init?.headers);
+      expect(outgoing.get("authorization")).toBe("Bearer " + key);
+      expect(outgoing.has("openai-project")).toBe(false);
+      expect(String(init?.body)).not.toContain(key);
+      expect(String(init?.body)).not.toContain("private input");
+      const body = JSON.parse(String(init?.body));
+      expect(body.model).toBe(model);
+      if (provider === "anthropic") {
+        expect(outgoing.get("anthropic-version")).toBe("2026-10-21");
+        expect(body.system).toContain("JSON");
+        expect(body.messages).toEqual([{ role: "user", content: 'Reply with {"ok":true}.' }]);
+        expect(body.max_tokens).toBe(512);
+      } else {
+        expect(body).toMatchObject({ store: false, max_completion_tokens: 512, response_format: { type: "json_object" } });
+      }
+    });
+
+    it("plans an interview and repairs invalid responses without changing providers", async () => {
+      fetchMock.mockResolvedValueOnce(reply(JSON.stringify({ greeting: "Welcome to your interview.", questions: [question(1), question(2), question(3)] })))
+        .mockResolvedValueOnce(reply('{"wrong":"shape"}')).mockResolvedValueOnce(reply('{"answer":"ok"}'));
+      const response = await plan(new Request("http://test/api/plan", { method: "POST", headers, body: JSON.stringify({ config }) }));
+      expect(response.status).toBe(200);
+      expect((await response.json()).questions).toHaveLength(3);
+      await expect(call({ provider, key })).resolves.toEqual({ answer: "ok" });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      for (const [target, init] of fetchMock.mock.calls) {
+        expect(String(target)).toBe(url);
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer " + key);
+        expect(JSON.parse(String(init?.body))).not.toHaveProperty("temperature");
+      }
+    });
+
+    it.each([[401, "no_key"], [429, "rate_limited"], [503, "upstream"]] as const)("redacts HTTP %i and does not try a shared key", async (status, code) => {
+      fetchMock.mockResolvedValueOnce(Response.json({ error: { message: key } }, { status }));
+      const data = await (await probe()).json();
+      expect(data.code).toBe(code);
+      expect(JSON.stringify(data)).not.toContain(key);
+      expect(hosts()).toEqual([new URL(url).hostname]);
+    });
+
+    it("never forwards a recording or key to a transcription service", async () => {
+      await expect(transcribe(new File(["audio"], "answer.webm"), { provider, key })).rejects.toMatchObject({ code: "no_key" });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+}
+
 describe("parseJson", () => {
   it("reads JSON wrapped in a code fence", () => {
     expect(parseJson('```json\n{"a": 1}\n```')).toEqual({ a: 1 });

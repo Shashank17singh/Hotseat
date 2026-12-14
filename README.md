@@ -122,9 +122,10 @@ Lessons are validated against official technical documentation (such as FastAPI,
 | Component | Technology |
 | --------- | ---------- |
 | Web Framework | Next.js 16 (App Router), React 19, TypeScript |
-| AI interviews and lessons | Groq, Gemini or a local model |
+| AI interviews and lessons | Groq, Gemini, OpenAI (GPT), Anthropic (Claude) or a local model |
 | Spoken answers | Groq Whisper, browser captions or manual transcripts |
-| Speech & Media APIs | Web Speech API, MediaRecorder, Web Audio API |
+| Interviewer voice | Indic Tiny TTS English, ONNX Runtime Web, Web Audio API |
+| Browser speech and recording | Web Speech API, MediaRecorder |
 | Device AI & Tracking | MediaPipe Face Landmarker |
 | Document Extraction | unpdf, mammoth |
 | Schema Validation | Zod |
@@ -186,6 +187,8 @@ cd Hotseat
 npm ci
 ```
 
+Running `npm run dev` or `npm run build` prepares the English (India) voice. The first build needs network access to Hugging Face. The preparation script checks each file against a pinned SHA-256 digest and reuses verified copies. It copies the runtime from the locked npm dependencies to `public/voice/v1`. Increment this asset version and the worker cache name if the weights or runtime change.
+
 ### 3. Choose how to practise
 
 **Guided practice** works without environment variables or an account. Choose a role in Setup and type your answers, or select a microphone for voice rehearsal. The questions and self-assessment run in your browser. Live captions may use an online browser speech service. If captions fail, replay your recording and type what you said. Score each answer with the checklist after your last question.
@@ -204,15 +207,17 @@ Introductions and closing questions use typing or browser captions, even in AI i
 
 **Local AI** uses a chat model on the computer running Hotseat. Start an OpenAI-compatible server listening at `http://127.0.0.1:11434/v1` with chat completions and JSON output enabled. Set `HOTSEAT_LOCAL_MODEL` in `.env.local` to the installed model name. Restart Hotseat. Use typed answers. Local inference needs enough memory and processing power for the chosen model. A local server takes precedence over shared cloud keys. A personal key overrides it.
 
-**Personal access**. In Settings, choose [Groq](https://console.groq.com/keys) or [Google Gemini](https://aistudio.google.com/apikey). Paste a key or import a small `.txt` file containing just the key. **Test connection** makes one short request to the interview planning model. Your provider's quotas and pricing apply. Personal requests stay with that provider even if it rejects the key or runs out of quota.
+**Personal access**. In **Settings → AI access**, choose [Groq](https://console.groq.com/keys), [Google Gemini](https://aistudio.google.com/apikey), [OpenAI (GPT)](https://platform.openai.com/api-keys) or [Anthropic (Claude)](https://platform.claude.com/settings/keys). Paste a key or import a small `.txt` file containing just the key. **Test connection** makes one short request to the interview planning model. Your provider's quotas and pricing apply. Personal requests stay with that provider even if it rejects the key or runs out of quota.
 
-The browser reads the file locally. It remembers your provider and keeps the key in tab session storage. A saved Groq key from an earlier version moves to the current tab. Choose **Remove key** when finished. Only use a trusted Hotseat server over HTTPS or localhost. The server receives the key in a request header and forwards it to your chosen provider. Exclude `x-groq-key` and `x-gemini-key` from proxy logs and request traces.
+OpenAI uses `gpt-5.4-mini` and Anthropic uses `claude-haiku-5-5` for résumé analysis, planning, follow-ups, feedback and lessons. Both require a personal API key with model access and API billing. Use a dedicated key. Changing providers clears the current key.
 
-Groq transcribes recorded answers before review. Personal Gemini interviews use browser captions or typing. Captions may use an online speech service. Only the text goes to Gemini.
+The browser reads the file locally. It remembers your provider and keeps the key in tab session storage. A saved Groq key from an earlier version moves to the current tab. Choose **Remove key** when finished. Only use a trusted Hotseat server over HTTPS or localhost. The server receives the key in a request header and forwards it to your chosen provider. Exclude `x-groq-key`, `x-gemini-key`, `x-openai-key` and `x-anthropic-key` from proxy logs and request traces.
+
+Groq transcribes recorded answers before review. Personal Gemini, OpenAI and Claude interviews use browser captions or typing. Captions may use an online speech service. Hotseat sends only text to these three providers. Spoken questions and replay work independently of the AI provider.
 
 **Shared access**. Hotseat tries Groq first and can use Gemini for chat when Groq is unavailable. Gemini also works as the only shared chat provider. Set `HOTSEAT_SHARED_AI=false` to disable shared cloud chat and transcription while keeping personal keys, guided practice and local models available.
 
-The app sends `x-hotseat-provider` with AI requests. Direct API clients must send `x-hotseat-provider: shared` to use server access. Personal requests use `groq` or `gemini` with the matching key header. If credentials disappear in transit, the server rejects the request before calling a provider or counting it against shared usage.
+The app sends `x-hotseat-provider` with AI requests. Direct API clients must send `x-hotseat-provider: shared` to use server access. Personal requests use `groq`, `gemini`, `openai` or `anthropic` with the matching key header. If credentials disappear in transit, the server rejects the request before calling a provider or counting it against shared usage.
 
 ```bash
 cp .env.example .env.local
@@ -268,9 +273,9 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 
 ## Known Limitations
 
-- Interviewer playback prefers device-provided English (India) voices and falls back to another available English voice when needed.
+- The first voice download is about 106 MB before compression. A browser may evict cached files when storage is low.
 - Speech-to-text transcription and audio analysis are tuned for English language input.
-- System voice synthesis relies on client Web Speech API synthesizers and may vary between browser vendors.
+- Built-in speech needs WebAssembly and Web Audio. On unsupported devices or after a failed download, Hotseat tries an English browser voice. Questions stay visible if playback fails.
 - Camera checks run in the browser. Groq receives audio for transcription when you submit a recording for transcription. Live captions may use your browser's speech service.
 - Browser storage holds practice history and recordings. Clearing it removes that history. Reports omit recordings. JSON exports can include your resume profile, job description and full answers.
 
@@ -278,11 +283,11 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+Hotseat code is licensed under the [MIT License](LICENSE). The [Indic Tiny TTS English](https://huggingface.co/sulabhkatiyar/indic-tiny-tts-english) acoustic graphs by Sulabh Katiyar use CC BY 4.0. Training data comes from the LIMMITS 2024 English corpus, SYSPIN, SPIRE Lab, Indian Institute of Science, Bangalore. See [voice credits and licenses](public/voice/NOTICE.txt) for attribution and the separate Vocos, ONNX Runtime Web and fft.js licenses.
 
 
 ## Audio and personalized practice
 
-Use **Settings → Interviewer voice → Play a sample** to check the English (India) voice. Hotseat uses another available English voice if your device lacks an Indian English voice.
+Maya uses a built-in English (India) voice. The interview lobby automatically prepares it when **Read questions aloud** is enabled. You can also use **Settings → Interviewer voice → Play a sample** to download and hear it in advance. The app serves the files itself. A browser worker generates speech locally and caches only the voice assets for future visits. No installed voice or speech API key is required. **Skip download** uses the browser fallback for the session. **Delete all my data** clears the voice cache.
 
 Enable **Settings → Practice recommendations** to suggest a focused drill when recent interviews at the same role, level, difficulty, format, and scoring mode show a recurring weak skill.
