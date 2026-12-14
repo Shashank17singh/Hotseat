@@ -1,9 +1,11 @@
 "use client";
 
-import { readSettings } from "./storage";
+import { readPersonalKey } from "./storage";
+import { AI_PROVIDERS, keyProblem, PROVIDER_HEADER } from "./ai-access";
+import type { ConnectionResult } from "./ai-access";
 import type {
   ApiErrorBody, CheckRequest, CheckResult, CourseOutline, CourseRequest, InterviewConfig, InterviewPlan, Lesson, LessonRequest, Report, ReportRequest,
-  ResumeProfile, TurnReply, TurnRequest,
+  ResumeProfile, Transcription, TurnReply, TurnRequest,
 } from "./types";
 
 export class RequestError extends Error {
@@ -16,15 +18,20 @@ export class RequestError extends Error {
   }
 }
 
-async function request<T>(path: string, body: BodyInit, json = true): Promise<T> {
+async function request<T>(path: string, body: BodyInit, json = true, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   if (json) headers["content-type"] = "application/json";
-  const key = readSettings().groqKey.trim();
-  if (key) headers["x-groq-key"] = key;
+  const personal = readPersonalKey();
+  headers[PROVIDER_HEADER] = personal?.provider ?? "shared";
+  if (personal) {
+    const problem = keyProblem(personal);
+    if (problem) throw new RequestError(problem + " Check Settings.", "no_key");
+    headers[AI_PROVIDERS[personal.provider].header] = personal.key;
+  }
 
   let response: Response;
   try {
-    response = await fetch(path, { method: "POST", headers, body });
+    response = await fetch(path, { method: "POST", headers, body, signal, redirect: "error" });
   } catch {
     throw new RequestError("Could not reach the server. Check your connection and try again.", "offline");
   }
@@ -34,6 +41,8 @@ async function request<T>(path: string, body: BodyInit, json = true): Promise<T>
   throw new RequestError(error.message ?? "The request failed. Try again.", error.code ?? "unknown", error.retryAfterSec);
 }
 
+export const checkConnection = () => request<ConnectionResult>("/api/connection", "{}");
+
 export function uploadResume(input: File | string) {
   const form = new FormData();
   if (typeof input === "string") form.set("text", input);
@@ -41,8 +50,12 @@ export function uploadResume(input: File | string) {
   return request<{ profile: ResumeProfile; truncated: boolean }>("/api/resume", form, false);
 }
 
-export const createPlan = (config: InterviewConfig, profile: ResumeProfile | undefined, avoid: string[], focus: { id: string; name: string }[] = []) =>
-  request<InterviewPlan>("/api/plan", JSON.stringify({ config, profile, avoid, focus }));
+export const createPlan = (
+  config: InterviewConfig,
+  profile: ResumeProfile | undefined,
+  history: { avoid: string[]; knownSkills: string[] },
+  focus: { id: string; name: string }[] = [],
+) => request<InterviewPlan>("/api/plan", JSON.stringify({ config, profile, ...history, focus }));
 
 export const createOutline = (body: CourseRequest) => request<CourseOutline>("/api/learn/course", JSON.stringify(body));
 
@@ -54,8 +67,9 @@ export const nextTurn = (body: TurnRequest) => request<TurnReply>("/api/turn", J
 
 export const createReport = (body: ReportRequest) => request<Report>("/api/report", JSON.stringify(body));
 
-export function transcribeAudio(blob: Blob) {
+export function transcribeAudio(blob: Blob, signal?: AbortSignal) {
   const form = new FormData();
-  form.set("audio", new File([blob], "answer.webm", { type: blob.type || "audio/webm" }));
-  return request<{ text: string }>("/api/transcribe", form, false);
+  const suffix = blob.type.includes("mp4") ? "mp4" : blob.type.includes("ogg") ? "ogg" : "webm";
+  form.set("audio", new File([blob], `answer.${suffix}`, { type: blob.type || "audio/webm" }));
+  return request<Transcription>("/api/transcribe", form, false, signal);
 }

@@ -3,21 +3,23 @@
 import { useEffect, useState } from "react";
 import { TopBar } from "@/components/TopBar";
 import { englishVoices, speak } from "@/lib/speech";
-import { DEFAULT_SETTINGS, deleteEverything, readSettings, writeSettings } from "@/lib/storage";
+import { clearRecordings, DEFAULT_SETTINGS, deleteEverything, readSettings, recordingUsage, writeSettings } from "@/lib/storage";
 import type { Settings } from "@/lib/storage";
+import { ProviderSettings } from "./ProviderSettings";
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [serverKey, setServerKey] = useState<boolean | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleted, setDeleted] = useState(false);
+  const [deletion, setDeletion] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  const [usage, setUsage] = useState<{ count: number; bytes: number } | null>();
+  const [clearClips, setClearClips] = useState<"idle" | "confirm" | "busy" | "failed">("idle");
 
   useEffect(() => {
     // localStorage is only readable on the client, so this cannot be initial state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSettings(readSettings());
-    fetch("/api/health").then((r) => r.json()).then((h) => setServerKey(h.serverKey), () => setServerKey(null));
+    recordingUsage().then(setUsage, () => setUsage(null));
     const load = () => setVoices(englishVoices());
     load();
     if (typeof speechSynthesis === "undefined") return;
@@ -26,15 +28,37 @@ export default function SettingsPage() {
   }, []);
 
   function update(patch: Partial<Settings>) {
+    if (deletion === "busy") return;
+    setDeletion("idle");
     const next = { ...settings, ...patch };
     setSettings(next);
     writeSettings(next);
   }
 
+  async function removeRecordings() {
+    setClearClips("busy");
+    try {
+      await clearRecordings();
+      setUsage({ count: 0, bytes: 0 });
+      setClearClips("idle");
+    } catch {
+      setClearClips("failed");
+    }
+  }
+
   async function wipe() {
-    await deleteEverything();
-    setConfirmDelete(false);
-    setDeleted(true);
+    setDeletion("busy");
+    try {
+      await deleteEverything();
+      setSettings(DEFAULT_SETTINGS);
+      setUsage({ count: 0, bytes: 0 });
+      setClearClips("idle");
+      setConfirmDelete(false);
+      setDeletion("done");
+    } catch {
+      setSettings(readSettings());
+      setDeletion("failed");
+    }
   }
 
   return (
@@ -43,20 +67,7 @@ export default function SettingsPage() {
       <main id="main" className="page page--narrow">
         <div className="page__head"><h1>Settings</h1></div>
 
-        <section className="section" aria-labelledby="key-head">
-          <h2 id="key-head">AI access</h2>
-          <p className="section__note">
-            {serverKey === false
-              ? "This site has no shared key, so you need your own to run an interview."
-              : "This site has a shared key with an hourly limit. Your own key removes that limit."}{" "}
-            Keys are free at <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer">console.groq.com</a>.
-          </p>
-          <div className="field">
-            <label className="field__label" htmlFor="key">Groq API key</label>
-            <input id="key" className="input" type="password" autoComplete="off" spellCheck={false} value={settings.groqKey} onChange={(event) => update({ groqKey: event.target.value })} />
-            <p className="field__help">Saved in this browser. Sent with each request to reach Groq and never stored on the server.</p>
-          </div>
-        </section>
+        <ProviderSettings key={deletion === "done" ? "cleared" : "active"} disabled={deletion === "busy"} />
 
         <section className="section" aria-labelledby="voice-head">
           <h2 id="voice-head">Interviewer voice</h2>
@@ -81,15 +92,30 @@ export default function SettingsPage() {
           <h2 id="room-head">In the room</h2>
           <Toggle id="speak" label="Read questions aloud" help="Turn off to read them on screen." checked={settings.speakQuestions} onChange={(speakQuestions) => update({ speakQuestions })} />
           <Toggle id="subtitles" label="Show subtitles" help="Shows what the interviewer is saying as it speaks." checked={settings.showSubtitles} onChange={(showSubtitles) => update({ showSubtitles })} />
-          <Toggle id="clips" label="Keep recordings of my answers" help="Saved in this browser for replay in your report. Never uploaded." checked={settings.recordVideo} onChange={(recordVideo) => update({ recordVideo })} />
+          <Toggle id="clips" label="Keep recordings of my answers" help="Save submitted recordings in this browser for replay. AI transcription sends a separate audio track to Groq." checked={settings.recordVideo} onChange={(recordVideo) => update({ recordVideo })} />
           <Toggle id="presence" label="Estimate how often I face the camera" help="Runs on this device and downloads a small model once. An estimate from head position, never part of your score." checked={settings.cameraPresence} onChange={(cameraPresence) => update({ cameraPresence })} />
+        </section>
+
+        <section className="section" aria-labelledby="recordings-head">
+          <h2 id="recordings-head">Saved recordings</h2>
+          <p className="section__note" role="status">{usage === undefined ? "Checking storage…" : usage === null ? "Could not read recording storage." :
+            usage.count ? `${usage.count} recording${usage.count === 1 ? "" : "s"} using ${Math.max(1, Math.round(usage.bytes / 1024)).toLocaleString()} KB in this browser.` : "No recordings saved in this browser."}</p>
+          {usage && usage.count > 0 && (clearClips === "idle"
+            ? <button type="button" className="btn btn--danger" onClick={() => setClearClips("confirm")}>Delete recordings only</button>
+            : <div className="btn-row">
+                <p>Remove every replay permanently? Reports, transcripts and scores will stay.</p>
+                <button type="button" className="btn btn--danger" disabled={clearClips === "busy"} onClick={() => void removeRecordings()}>Confirm recording deletion</button>
+                <button type="button" className="btn" disabled={clearClips === "busy"} onClick={() => setClearClips("idle")}>Cancel</button>
+                {clearClips === "failed" && <p role="alert">Could not remove the recordings. Please retry.</p>}
+              </div>)}
         </section>
 
         <section className="section" aria-labelledby="data-head">
           <h2 id="data-head">Where your data goes</h2>
           <ul className="list">
             <li>Video stays in this browser and is never uploaded.</li>
-            <li>Answer audio goes to Groq for transcription, and resume text, answers and your course explanations go to Groq to run the interview and your lessons.</li>
+            <li>Guided practice uses self-ratings and skips AI requests. Optional voice rehearsal uses your browser’s caption service.</li>
+            <li>AI interviews send text to the configured model. Groq transcription sends answer audio to Groq. Personal Gemini sessions use browser captions or typing.</li>
             <li>To fact-check a lesson, only the skill&apos;s name, such as FastAPI, is sent to Context7 to find its documentation.</li>
             <li>In Chrome and Edge, live captions are processed by your browser&apos;s speech service.</li>
             <li>This site has no accounts or database, so reports and courses exist only on this device.</li>
@@ -97,15 +123,16 @@ export default function SettingsPage() {
           <div className="btn-row" style={{ marginTop: "var(--space-md)" }}>
             {confirmDelete ? (
               <>
-                <span>Delete every interview, report, recording and course?</span>
-                <button type="button" className="btn btn--danger" onClick={() => void wipe()}>Delete everything</button>
-                <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>Keep them</button>
+                <span>Delete all interviews, reports, recordings, courses, settings, your saved API key and this tab’s setup draft?</span>
+                <button type="button" className="btn btn--danger" disabled={deletion === "busy"} onClick={() => void wipe()}>Delete everything</button>
+                <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => setConfirmDelete(false)}>Keep them</button>
               </>
             ) : (
-              <button type="button" className="btn btn--danger" onClick={() => setConfirmDelete(true)}>Delete all my data</button>
+              <button type="button" className="btn btn--danger" onClick={() => { setDeletion("idle"); setConfirmDelete(true); }}>Delete all my data</button>
             )}
           </div>
-          {deleted && <p className="field__help" role="status" style={{ marginTop: "var(--space-xs)" }}>All interviews, recordings and courses were deleted.</p>}
+          {deletion === "done" && <p className="field__help" role="status" style={{ marginTop: "var(--space-xs)" }}>All interviews, recordings and courses were deleted. Settings, saved API key and setup draft cleared.</p>}
+          {deletion === "failed" && <p className="notice" role="alert">Some data could not be deleted. Check browser storage permissions and try again.</p>}
         </section>
       </main>
     </>

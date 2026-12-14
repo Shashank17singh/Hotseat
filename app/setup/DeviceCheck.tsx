@@ -5,8 +5,16 @@ import { mediaMessage, useLevel, useMedia } from "@/hooks/useMedia";
 import { speak } from "@/lib/speech";
 import { readSettings } from "@/lib/storage";
 
-export function DeviceCheck() {
-  const { stream, status, start, stop } = useMedia();
+export function SpeakerTest() {
+  function playSample() {
+    const { voiceURI, speechRate } = readSettings();
+    speak("This is how your interviewer will sound.", { voiceURI, rate: speechRate });
+  }
+  return <button type="button" className="btn" onClick={playSample}>Test speaker</button>;
+}
+
+export function DeviceCheck({ audioOnly }: { audioOnly: boolean }) {
+  const { stream, status, start, stop } = useMedia(audioOnly);
   const video = useRef<HTMLVideoElement>(null);
   const meter = useRef<HTMLDivElement>(null);
 
@@ -17,13 +25,13 @@ export function DeviceCheck() {
   useLevel(stream, (level) => meter.current?.style.setProperty("--level", String(level)));
 
   const hasCamera = Boolean(stream?.getVideoTracks().length);
-  const message = mediaMessage(status);
+  const message = mediaMessage(status, audioOnly);
 
   return (
     <div className="devices">
       <div className="selfview">
         <video ref={video} autoPlay muted playsInline aria-label="Camera preview" hidden={!hasCamera} />
-        {!hasCamera && <div className="selfview__off">{status === "ready" ? "No camera found" : "Camera off"}</div>}
+        {!hasCamera && <div className="selfview__off">{status === "ready" && !audioOnly ? "No camera found" : "Camera off"}</div>}
       </div>
       <div className="field">
         <span className="field__label">Microphone level</span>
@@ -33,18 +41,9 @@ export function DeviceCheck() {
           {status === "ready" ? (
             <button type="button" className="btn" onClick={stop}>Stop test</button>
           ) : (
-            <button type="button" className="btn" aria-busy={status === "requesting"} disabled={status === "requesting"} onClick={() => void start()}>Test mic and camera</button>
+            <button type="button" className="btn" aria-busy={status === "requesting"} disabled={status === "requesting"} onClick={() => void start()}>{audioOnly ? "Test microphone" : "Test mic and camera"}</button>
           )}
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              const { voiceURI, speechRate } = readSettings();
-              speak("This is how your interviewer will sound.", { voiceURI, rate: speechRate });
-            }}
-          >
-            Test speaker
-          </button>
+          <SpeakerTest />
         </div>
         {message && <div className="notice" role="alert">{message}</div>}
       </div>

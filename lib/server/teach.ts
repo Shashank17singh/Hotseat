@@ -1,4 +1,5 @@
 import { LessonReviewSchema, LessonSchema, OutlineSchema } from "../types";
+import type { PersonalKey } from "../ai-access";
 import type { CourseOutline, CourseRequest, Lesson, LessonRequest } from "../types";
 import { findDocs } from "./docs";
 import { ApiError } from "./errors";
@@ -9,7 +10,7 @@ import { coursePrompt, courseReviewPrompt, lessonPrompt, lessonReviewPrompt } fr
 const REVIEW_TEMPERATURE = 0.1;
 
 // A learner cannot catch a mistake, so every draft is reviewed in a separate pass before it is shown.
-export async function writeLesson(request: LessonRequest, apiKey?: string): Promise<Lesson> {
+export async function writeLesson(request: LessonRequest, apiKey?: PersonalKey): Promise<Lesson> {
   const [generated, docs] = await Promise.all([
     completeJson({ task: "lesson", tier: "deep", ...lessonPrompt(request), schema: LessonSchema, maxTokens: 4000, apiKey }),
     findDocs(request.skill.name, request.skill.claim),
@@ -33,7 +34,7 @@ export async function writeLesson(request: LessonRequest, apiKey?: string): Prom
   }
 }
 
-export async function writeOutline(request: CourseRequest, apiKey?: string): Promise<CourseOutline> {
+export async function writeOutline(request: CourseRequest, apiKey?: PersonalKey): Promise<CourseOutline> {
   const draft = await completeJson({ task: "course", tier: "deep", ...coursePrompt(request), schema: OutlineSchema, maxTokens: 5000, apiKey });
   try {
     return await completeJson({

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildReport, heatStep, verdictFor } from "@/lib/score";
+import { buildReport, groundJobRequirements, heatStep, scorecard, verdictFor } from "@/lib/score";
+import { skillProgress } from "@/lib/progress";
 import type { LlmReport } from "@/lib/types";
-import { question, turn } from "./fixtures";
+import { LlmReportSchema, PlanSchema } from "@/lib/types";
+import { config, question, session, turn } from "./fixtures";
 
 const llm = (scores: Record<string, number>): LlmReport => ({
   summary: "",
@@ -13,6 +15,20 @@ const llm = (scores: Record<string, number>): LlmReport => ({
 });
 
 const questions = [question(1), question(2), question(3)];
+
+describe("assessment integrity", () => {
+  it("rejects repeated question ids before they can merge answers", () => {
+    expect(PlanSchema.safeParse({ greeting: "Welcome", questions: [question(1), question(1)] }).success).toBe(false);
+  });
+
+  it("rejects duplicate reviews and malformed marks instead of assigning zero", () => {
+    const report = llm({ q1: 80 });
+    const item = report.questions[0];
+    for (const reviews of [[item, item], [{ ...item, score: "bad" }], [{ ...item, score: null }]]) {
+      expect(LlmReportSchema.safeParse({ ...report, questions: reviews }).success).toBe(false);
+    }
+  });
+});
 
 describe("buildReport", () => {
   it("averages question scores itself and ignores any model-side total", () => {
@@ -51,6 +67,59 @@ describe("buildReport", () => {
 
   it("returns zero, not NaN, when nothing can be assessed", () => {
     expect(buildReport(llm({}), questions, []).overall).toBe(0);
+  });
+
+  it("resolves timestamp feedback from the recording and rejects invalid references", () => {
+    const model = llm({ q1: 80 });
+    model.questions[0].moments = [
+      { turnId: "q1-1", segment: 0, note: "Grounded detail" },
+      { turnId: "q1-1", segment: 1, note: "Outside the clip" },
+      { turnId: "q2-2", segment: 0, note: "Wrong question" },
+    ];
+    const spoken = turn(1, {
+      transcriptSegments: [{ start: 1.2, text: "An answer." }, { start: 12, text: "Past the end." }],
+      metrics: { mode: "voice", seconds: 10, words: 2, wordsPerMinute: 12, fillers: 0, fillerWords: {}, longestPauseSec: 0, silenceRatio: 0 },
+    });
+    const report = buildReport(model, questions, [spoken, { ...spoken, id: "q2-2", questionId: "q2" }]);
+    expect(report.questions[0].moments).toEqual([{ turnId: "q1-1", start: 1.2, note: "Grounded detail" }]);
+  });
+});
+
+describe("job scorecard", () => {
+  it("keeps requirements supported by the posting and shows gaps without scoring them", () => {
+    const plan = groundJobRequirements({
+      greeting: "Hello there.",
+      jobRequirements: ["Build data pipelines", "Monitor batch jobs", "Operate hardware"],
+      questions: [
+        { ...question(1), jobRequirement: "build data pipelines" },
+        { ...question(2), jobRequirement: "Operate hardware" },
+      ],
+    }, "Build data\npipelines; Monitor batch jobs.");
+    expect(plan.questions.map((item) => item.jobRequirement)).toEqual(["Build data pipelines", undefined]);
+    const turns = [turn(1)];
+    const report = buildReport(llm({ q1: 82 }), plan.questions, turns);
+    expect(scorecard(session({ plan, report, turns }), true).map(({ label, score }) => ({ label, score })))
+      .toEqual([{ label: "Build data pipelines", score: 82 }, { label: "Monitor batch jobs", score: undefined }]);
+  });
+});
+
+describe("skill progress", () => {
+  it("uses prior scored answers, keeps levels apart, and leaves skips out of the trend", () => {
+    const first = session({ turns: [turn(1)], report: buildReport(llm({ q1: 60 }), questions, [turn(1)]) });
+    const latest = session({
+      ...first,
+      id: "s2",
+      createdAt: 2,
+      config: { ...config, role: "backend engineer" },
+      plan: { ...first.plan, questions: questions.map((item) => ({ ...item, competency: "Problem Solving" })) },
+      turns: [turn(1), turn(2, { answer: "", skipped: true })],
+      report: buildReport(llm({ q1: 85 }), questions, [turn(1), turn(2, { answer: "", skipped: true })]),
+    });
+    const senior = session({ ...first, id: "s3", config: { ...config, seniority: "senior" } });
+    const progress = skillProgress([first, latest, senior]);
+    expect(progress).toHaveLength(2);
+    expect(progress[0].skills[0].scores.map(({ score }) => score)).toEqual([85, 60]);
+    expect(progress[1].skills[0].scores.map(({ score }) => score)).toEqual([60]);
   });
 });
 

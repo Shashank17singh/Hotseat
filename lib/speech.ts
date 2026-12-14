@@ -27,43 +27,61 @@ type SpeakOptions = { voiceURI?: string; rate?: number; onSentence?: (sentence: 
 
 // Chrome silently stops long utterances, so text is spoken a sentence at a time.
 export function speak(text: string, options: SpeakOptions = {}) {
-  let cancelled = false;
-  const finished = new Promise<void>((resolve) => {
-    if (typeof speechSynthesis === "undefined" || !text.trim()) return resolve();
-    speechSynthesis.cancel();
-    const sentences = splitSentences(text);
+  const synth = typeof speechSynthesis === "undefined" ? undefined : speechSynthesis;
+  const sentences = splitSentences(text);
+  let stop: () => void = () => undefined;
+  const finished = new Promise<boolean>((resolve) => {
+    if (!synth || typeof SpeechSynthesisUtterance === "undefined" || !sentences.length) return resolve(false);
+    let settled = false;
+    let guard: number | undefined;
+    let utterance: SpeechSynthesisUtterance | undefined;
 
-    const start = (voices: SpeechSynthesisVoice[]) => {
-      if (cancelled || voices.length === 0) return resolve();
-      next(0, voices.find((v) => v.voiceURI === options.voiceURI));
+    const finish = (played: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(guard);
+      if (!played) synth.cancel();
+      utterance = undefined;
+      resolve(played);
     };
+    stop = () => finish(false);
 
     const next = (index: number, voice?: SpeechSynthesisVoice) => {
-      if (cancelled || index >= sentences.length) return resolve();
-      options.onSentence?.(sentences[index]);
-      const utterance = new SpeechSynthesisUtterance(sentences[index]);
-      if (voice) utterance.voice = voice;
-      utterance.rate = options.rate ?? 1;
-      // Some engines never fire `end`; this keeps the interview from hanging on a silent question.
-      const guard = window.setTimeout(() => next(index + 1, voice), 3000 + sentences[index].length * 110);
-      const advance = () => {
+      if (settled) return;
+      if (index >= sentences.length) return finish(true);
+      const sentence = sentences[index];
+      const current = new SpeechSynthesisUtterance(sentence);
+      utterance = current;
+      if (voice) current.voice = voice;
+      current.lang = voice?.lang ?? "en-US";
+      current.rate = options.rate ?? 1;
+      options.onSentence?.(sentence);
+      // Some engines never report an end or error.
+      guard = window.setTimeout(() => finish(false), 3000 + sentence.length * 110);
+      current.onend = () => {
+        if (utterance !== current) return;
         window.clearTimeout(guard);
         next(index + 1, voice);
       };
-      utterance.onend = advance;
-      utterance.onerror = advance;
-      speechSynthesis.speak(utterance);
+      current.onerror = () => { if (utterance === current) finish(false); };
+      try {
+        synth.speak(current);
+      } catch {
+        finish(false);
+      }
     };
 
-    void voicesReady().then(start);
+    synth.cancel();
+    const start = (voices: SpeechSynthesisVoice[]) =>
+      next(0, voices.find((voice) => voice.voiceURI === options.voiceURI));
+    const available = synth.getVoices();
+    if (available.length || !options.voiceURI) start(available);
+    else void voicesReady().then(start);
   });
 
   return {
     finished,
-    cancel() {
-      cancelled = true;
-      if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
-    },
+    cancel: stop,
   };
 }
 

@@ -49,6 +49,20 @@ afterEach(() => {
 });
 
 describe("writeLesson", () => {
+  it.each(["groq", "gemini"] as const)("keeps both lesson and course reviews on the personal %s key", async (provider) => {
+    vi.stubEnv("GEMINI_API_KEY", "shared-google");
+    const personal = { provider, key: "visitor" };
+    fetchMock.mockResolvedValueOnce(reply(draft)).mockResolvedValueOnce(reply({ problems: [], lesson: fixed }))
+      .mockResolvedValueOnce(reply(outline)).mockResolvedValueOnce(reply(outline));
+    await writeLesson(request, personal);
+    await writeOutline({ seniority: "junior", topics: "databases" }, personal);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(new URL(String(url)).hostname).toBe(provider === "groq" ? "api.groq.com" : "generativelanguage.googleapis.com");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer visitor");
+    }
+  });
+
   it("shows the reviewer's corrected lesson, not the draft", async () => {
     fetchMock.mockResolvedValueOnce(reply(draft)).mockResolvedValueOnce(reply({ problems: ["Fixed the event loop claim"], lesson: fixed }));
     const lesson = await writeLesson(request);

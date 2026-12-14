@@ -1,6 +1,25 @@
-import type { LlmReport, PlannedQuestion, Report, Turn } from "./types";
+import type { FeedbackMoment, InterviewPlan, LlmReport, PlannedQuestion, Report, Session, Turn } from "./types";
 
 const HINT_PENALTY = 5;
+
+export const labelKey = (label: string) => label.trim().replace(/\s+/g, " ").toLowerCase();
+
+export function groundJobRequirements(plan: InterviewPlan, description?: string) {
+  const posting = labelKey(description ?? "");
+  const requirements = new Map<string, string>();
+  for (const requirement of plan.jobRequirements ?? []) {
+    const key = labelKey(requirement);
+    if (key.length >= 4 && posting.includes(key) && !requirements.has(key)) requirements.set(key, requirement);
+  }
+  return {
+    ...plan,
+    jobRequirements: [...requirements.values()],
+    questions: plan.questions.map((question) => ({
+      ...question,
+      jobRequirement: requirements.get(labelKey(question.jobRequirement ?? "")),
+    })),
+  };
+}
 
 export function verdictFor(score: number) {
   if (score >= 80) return "Strong";
@@ -35,7 +54,15 @@ export function buildReport(llm: LlmReport, questions: PlannedQuestion[], turns:
     }
     const hintUsed = turns.some((t) => t.questionId === question.id && t.hintUsed);
     const score = clampScore(review.score - (hintUsed ? HINT_PENALTY : 0));
-    return { ...review, score, assessed: true };
+    const { moments, ...feedback } = review;
+    const resolved = new Map<string, FeedbackMoment>();
+    for (const moment of moments ?? []) {
+      const turn = turns.find((item) => item.id === moment.turnId && item.questionId === question.id && item.answer && !item.skipped);
+      const segment = turn?.transcriptSegments?.[moment.segment];
+      if (!turn || !segment || turn.metrics?.mode !== "voice" || segment.start >= turn.metrics.seconds) continue;
+      resolved.set(`${turn.id}:${segment.start}`, { turnId: turn.id, start: segment.start, note: moment.note });
+    }
+    return { ...feedback, score, assessed: true, ...(resolved.size ? { moments: [...resolved.values()] } : {}) };
   });
 
   const assessed = reviews.filter((r) => r.assessed);
@@ -44,6 +71,40 @@ export function buildReport(llm: LlmReport, questions: PlannedQuestion[], turns:
     : 0;
 
   return { ...llm, overall, verdict: verdictFor(overall), questions: reviews };
+}
+
+export function scorecard(session: Session, byRequirement = false) {
+  const { plan, report, turns } = session;
+  const groups = new Map<string, {
+    label: string;
+    questions: { id: string; number: number; score?: number; feedback?: string }[];
+  }>();
+  for (const requirement of byRequirement ? plan.jobRequirements ?? [] : []) {
+    groups.set(labelKey(requirement), { label: requirement, questions: [] });
+  }
+  plan.questions.forEach((question, index) => {
+    const label = byRequirement ? question.jobRequirement : question.competency;
+    if (!label) return;
+    const key = labelKey(label);
+    const group = groups.get(key) ?? { label, questions: [] };
+    const review = report?.questions.find((item) => item.id === question.id);
+    const answered = turns.some((turn) => turn.questionId === question.id && !turn.skipped && (turn.answer || turn.code));
+    group.questions.push({
+      id: question.id,
+      number: index + 1,
+      score: answered && review?.assessed ? review.score : undefined,
+      feedback: answered && review?.assessed ? review.whatToImprove : undefined,
+    });
+    groups.set(key, group);
+  });
+  return [...groups.entries()].map(([key, group]) => {
+    const scores = group.questions.flatMap((question) => question.score === undefined ? [] : [question.score]);
+    return {
+      key,
+      ...group,
+      score: scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : undefined,
+    };
+  });
 }
 
 function clampScore(value: number) {

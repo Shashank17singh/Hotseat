@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { completeJson, parseJson, spokenText, transcribe } from "@/lib/server/llm";
+import { GET as health } from "@/app/api/health/route";
+import { POST as connect } from "@/app/api/connection/route";
+import type { PersonalKey } from "@/lib/ai-access";
 
 const schema = z.object({ answer: z.string() });
-const call = (apiKey?: string) =>
+const call = (apiKey?: PersonalKey) =>
   completeJson({ task: "turn", tier: "fast", system: "s", user: "u", schema, maxTokens: 10, apiKey });
 
 function completion(content: string) {
@@ -22,13 +25,61 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("LLM_PROVIDER", "");
+  vi.stubEnv("HOTSEAT_LOCAL_MODEL", "");
   vi.stubEnv("GROQ_API_KEY", "");
   vi.stubEnv("GEMINI_API_KEY", "");
+  vi.stubEnv("HOTSEAT_SHARED_AI", "");
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+describe("connection test", () => {
+  const probe = (headers: Record<string, string>) => connect(new Request("http://test/api/connection", {
+    method: "POST", headers, body: "untrusted content",
+  }));
+
+  it.each(["groq", "gemini"])("uses one %s planning call and returns only the provider and model", async (provider) => {
+    vi.stubEnv("GROQ_MODEL_DEEP", "deep");
+    vi.stubEnv("GEMINI_MODEL", "flash");
+    fetchMock.mockImplementation(async () => completion('{"ok":true,"extra":"do not echo"}'));
+    const result = await probe({ [`x-${provider}-key`]: "personal" });
+    expect(await result.json()).toEqual({ provider, model: provider === "gemini" ? "flash" : "deep" });
+    expect(hosts()).toEqual([provider === "gemini" ? "generativelanguage.googleapis.com" : "api.groq.com"]);
+    const init = fetchMock.mock.calls[0][1];
+    expect(String(init?.body)).not.toContain("untrusted content");
+    expect(String(init?.body)).not.toContain("personal");
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer personal");
+  });
+
+  it("defaults Gemini to the model verified for interview access", async () => {
+    vi.stubEnv("GEMINI_MODEL", "");
+    fetchMock.mockImplementation(async () => completion('{"ok":true}'));
+    const response = await probe({ "x-hotseat-provider": "gemini", "x-gemini-key": "visitor" });
+    expect(await response.json()).toEqual({ provider: "gemini", model: "gemini-3.5-flash-lite" });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).model).toBe("gemini-3.5-flash-lite");
+  });
+
+  it("rejects missing personal credentials and never reports a mock as connected", async () => {
+    vi.stubEnv("GROQ_API_KEY", "shared");
+    expect((await probe({})).ok).toBe(false);
+    vi.stubEnv("LLM_PROVIDER", "mock");
+    expect((await probe({ "x-groq-key": "personal" })).ok).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("redacts a failed Google key check and does not fall back to shared credentials", async () => {
+    vi.stubEnv("GROQ_API_KEY", "shared");
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: { message: "API key not valid: secretvalue" } }),
+      { status: 400, headers: { "content-type": "application/json" } }));
+    const response = await probe({ "x-gemini-key": "secretvalue" });
+    const data = await response.json();
+    expect(data.code).toBe("no_key");
+    expect(JSON.stringify(data)).not.toContain("secretvalue");
+    expect(hosts()).toEqual(["generativelanguage.googleapis.com"]);
+  });
 });
 
 describe("parseJson", () => {
@@ -42,6 +93,14 @@ describe("parseJson", () => {
 });
 
 describe("completeJson", () => {
+  it("uses only the local endpoint when configured even if other keys exist", async () => {
+    vi.stubEnv("HOTSEAT_LOCAL_MODEL", "local-test");
+    vi.stubEnv("GROQ_API_KEY", "unused");
+    fetchMock.mockResolvedValueOnce(completion('{"answer":"local"}'));
+    expect(await call()).toEqual({ answer: "local" });
+    expect(hosts()).toEqual(["127.0.0.1"]);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).model).toBe("local-test");
+  });
   it("passes temperature through only when one is set", async () => {
     vi.stubEnv("GROQ_API_KEY", "k");
     fetchMock.mockImplementation(async () => completion('{"answer":"ok"}'));
@@ -59,7 +118,7 @@ describe("completeJson", () => {
 
   it("calls Groq with the visitor's key", async () => {
     fetchMock.mockImplementation(async () => completion('{"answer":"ok"}'));
-    await expect(call("gsk_visitor")).resolves.toEqual({ answer: "ok" });
+    await expect(call({ provider: "groq", key: "gsk_visitor" })).resolves.toEqual({ answer: "ok" });
     const headers = new Headers(fetchMock.mock.calls[0][1]?.headers);
     expect(headers.get("authorization")).toBe("Bearer gsk_visitor");
     expect(hosts()).toEqual(["api.groq.com"]);
@@ -91,9 +150,61 @@ describe("completeJson", () => {
   it("does not spend the deployment's Gemini quota on a visitor's key", async () => {
     vi.stubEnv("GEMINI_API_KEY", "g");
     fetchMock.mockImplementation(async () => failure(429));
-    await expect(call("gsk_visitor")).rejects.toMatchObject({ code: "rate_limited", status: 429 });
+    await expect(call({ provider: "groq", key: "gsk_visitor" })).rejects.toMatchObject({ code: "rate_limited", status: 429 });
     expect(new Set(hosts())).toEqual(new Set(["api.groq.com"]));
   }, 20_000);
+
+  it("routes personal Gemini requests exclusively to Google, even with local and shared access", async () => {
+    vi.stubEnv("HOTSEAT_LOCAL_MODEL", "test-model");
+    vi.stubEnv("GROQ_API_KEY", "shared");
+    vi.stubEnv("GEMINI_API_KEY", "shared-google");
+    vi.stubEnv("GEMINI_MODEL", "gemini-test");
+    fetchMock.mockImplementation(async () => completion('{"answer":"ok"}'));
+    await expect(call({ provider: "gemini", key: "visitor" })).resolves.toEqual({ answer: "ok" });
+    expect(hosts()).toEqual(["generativelanguage.googleapis.com"]);
+    const init = fetchMock.mock.calls[0][1];
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer visitor");
+    expect(JSON.parse(String(init?.body)).model).toBe("gemini-test");
+  });
+
+  it("never borrows shared quota after a personal Gemini rate limit", async () => {
+    vi.stubEnv("GROQ_API_KEY", "shared");
+    vi.stubEnv("GEMINI_API_KEY", "shared-google");
+    fetchMock.mockImplementation(async () => failure(429));
+    await expect(call({ provider: "gemini", key: "visitor" })).rejects.toMatchObject({ code: "rate_limited" });
+    expect(new Set(hosts())).toEqual(new Set(["generativelanguage.googleapis.com"]));
+    for (const [, init] of fetchMock.mock.calls) expect(new Headers(init?.headers).get("authorization")).toBe("Bearer visitor");
+  });
+
+  for (const provider of ["groq", "gemini"] as const) {
+    it.each([401, 503, "invalid JSON", "timeout"] as const)("keeps all " + provider + " attempts on the visitor key after %s", async (error) => {
+      vi.stubEnv("GROQ_API_KEY", "owner-groq");
+      vi.stubEnv("GEMINI_API_KEY", "owner-gemini");
+      fetchMock.mockImplementation(async () => {
+        if (error === "timeout") throw new DOMException("No response", "TimeoutError");
+        return typeof error === "number" ? failure(error) : completion("not JSON");
+      });
+      await expect(call({ provider, key: "visitor" })).rejects.toMatchObject({
+        code: error === 401 ? "no_key" : "upstream",
+      });
+      expect(new Set(hosts())).toEqual(new Set([provider === "groq" ? "api.groq.com" : "generativelanguage.googleapis.com"]));
+      for (const [, init] of fetchMock.mock.calls) {
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer visitor");
+      }
+    });
+  }
+
+  it("can disable shared chat and transcription while allowing visitors' own credentials", async () => {
+    vi.stubEnv("HOTSEAT_SHARED_AI", "false");
+    vi.stubEnv("GROQ_API_KEY", "shared");
+    vi.stubEnv("GEMINI_API_KEY", "shared-google");
+    expect(await health().json()).toMatchObject({ serverKey: false, transcription: false });
+    await expect(call()).rejects.toMatchObject({ code: "no_key" });
+    await expect(transcribe(new File(["audio"], "answer.webm"))).rejects.toMatchObject({ code: "no_key" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockImplementation(async () => completion('{"answer":"ok"}'));
+    await expect(call({ provider: "gemini", key: "visitor" })).resolves.toEqual({ answer: "ok" });
+  });
 
   it("does not fall back on a bad key, and says so", async () => {
     vi.stubEnv("GROQ_API_KEY", "bad");
@@ -115,6 +226,9 @@ describe("completeJson", () => {
 });
 
 describe("spokenText", () => {
+  it.each(["42", "हिंदी में उत्तर", "東京", "C#", "3.5%"])("keeps short or non-English speech %s", (text) => {
+    expect(spokenText({ text })).toBe(text);
+  });
   it("drops segments Whisper marks as probably not speech", () => {
     const segments = [
       { text: " I built the cache.", no_speech_prob: 0.02 },
@@ -154,21 +268,51 @@ describe("spokenText", () => {
 describe("transcribe", () => {
   const audio = new File([new Uint8Array([1, 2, 3])], "answer.webm", { type: "audio/webm" });
 
+  it("keeps local AI mode from sending recordings to a shared cloud provider", async () => {
+    vi.stubEnv("HOTSEAT_LOCAL_MODEL", "model");
+    vi.stubEnv("GROQ_API_KEY", "unused");
+    await expect(transcribe(audio)).rejects.toMatchObject({ code: "no_key" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("needs a Groq key because Gemini is not wired for speech", async () => {
     vi.stubEnv("GEMINI_API_KEY", "g");
     await expect(transcribe(audio)).rejects.toMatchObject({ code: "no_key" });
   });
 
+  it("never forwards Gemini credentials or recordings to Groq", async () => {
+    vi.stubEnv("GROQ_API_KEY", "shared");
+    await expect(transcribe(audio, { provider: "gemini", key: "visitor" })).rejects.toMatchObject({ code: "no_key" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps personal Groq transcription retries on the same key", async () => {
+    vi.stubEnv("GROQ_API_KEY", "owner");
+    vi.stubEnv("GEMINI_API_KEY", "owner-google");
+    fetchMock.mockImplementation(async () => failure(429));
+    await expect(transcribe(audio, { provider: "groq", key: "visitor" })).rejects.toMatchObject({ code: "rate_limited" });
+    const calls = fetchMock.mock.calls.filter(([url]) => String(url).startsWith("https://"));
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [url, init] of calls) {
+      expect(new URL(String(url)).hostname).toBe("api.groq.com");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer visitor");
+    }
+  });
+
   it("sends the audio to Groq Whisper and asks it to keep fillers", async () => {
     vi.stubEnv("GROQ_API_KEY", "k");
-    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ text: " hello " }), { headers: { "content-type": "application/json" } }));
-    await expect(transcribe(audio)).resolves.toBe("hello");
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({
+      text: " hello",
+      segments: [{ start: 0.5, text: " hello", no_speech_prob: 0.1 }, { start: 3, text: " bye", no_speech_prob: 0.99 }],
+    }), { headers: { "content-type": "application/json" } }));
+    await expect(transcribe(audio)).resolves.toEqual({ text: "hello", segments: [{ start: 0.5, text: "hello" }] });
     // The SDK probes FormData support with a data: URL before the real request.
     const sent = fetchMock.mock.calls.find(([url]) => String(url).includes("api.groq.com"));
     expect(String(sent?.[0])).toContain("/openai/v1/audio/transcriptions");
     const body = sent?.[1]?.body as FormData;
     expect(body.get("model")).toBe("whisper-large-v3-turbo");
     expect(body.get("response_format")).toBe("verbose_json");
+    expect(body.get("timestamp_granularities[]")).toBe("segment");
     expect(String(body.get("prompt"))).toContain("Umm");
   });
 });

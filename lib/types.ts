@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DIFFICULTIES, INTERVIEW_TYPES, PERSONAS, QUESTION_COUNTS, SENIORITIES } from "./catalog";
+import { DIFFICULTIES, INTERVIEW_TYPES, MAX_QUESTIONS, PERSONAS, QUESTION_COUNTS, SENIORITIES } from "./catalog";
 
 const ids = <T extends readonly { id: string }[]>(list: T) =>
   list.map((item) => item.id) as [T[number]["id"], ...T[number]["id"][]];
@@ -7,6 +7,11 @@ const ids = <T extends readonly { id: string }[]>(list: T) =>
 const text = (max: number) => z.string().trim().max(max);
 
 export const LIMITS = {
+  roleChars: 120,
+  transcriptSegments: 32,
+  transcriptSegmentChars: 200,
+  jobRequirementChars: 180,
+  priorAnswerChars: 800,
   answerChars: 6000,
   codeChars: 8000,
   jobDescriptionChars: 8000,
@@ -18,13 +23,16 @@ export const LIMITS = {
 } as const;
 
 export const ConfigSchema = z.object({
-  role: text(120).min(2),
+  role: text(LIMITS.roleChars).min(2),
   seniority: z.enum(ids(SENIORITIES)),
   type: z.enum(ids(INTERVIEW_TYPES)),
   difficulty: z.enum(ids(DIFFICULTIES)),
   persona: z.enum(ids(PERSONAS)),
   questionCount: z.number().refine((n) => (QUESTION_COUNTS as readonly number[]).includes(n)),
   company: text(120).optional(),
+  companyContext: text(500).optional(),
+  focusSkill: text(60).min(2).optional(),
+  selfReview: z.boolean().optional(),
   jobDescription: text(LIMITS.jobDescriptionChars).optional(),
 });
 export type InterviewConfig = z.infer<typeof ConfigSchema>;
@@ -66,6 +74,7 @@ export const QuestionSchema = z.object({
   id: z.string().min(1).max(20),
   question: text(600).min(5),
   competency: text(60).min(2),
+  jobRequirement: text(LIMITS.jobRequirementChars).min(4).optional().catch(undefined),
   hint: text(300).catch("Take a moment and structure your answer before you start."),
   signals: z.array(text(160)).max(6).catch([]),
   answerFormat: z.enum(["spoken", "code"]).catch("spoken"),
@@ -74,9 +83,12 @@ export const QuestionSchema = z.object({
 });
 export type PlannedQuestion = z.infer<typeof QuestionSchema>;
 
+const uniqueIds = (items: { id: string }[]) => new Set(items.map((item) => item.id)).size === items.length;
+
 export const PlanSchema = z.object({
   greeting: text(400).min(5),
-  questions: z.array(QuestionSchema).min(1).max(8),
+  questions: z.array(QuestionSchema).min(1).max(MAX_QUESTIONS).refine(uniqueIds),
+  jobRequirements: stringList(10, LIMITS.jobRequirementChars).optional(),
 });
 export type InterviewPlan = z.infer<typeof PlanSchema>;
 
@@ -103,6 +115,13 @@ export const AnswerMetricsSchema = z.object({
 });
 export type AnswerMetrics = z.infer<typeof AnswerMetricsSchema>;
 
+const TranscriptSegmentSchema = z.object({
+  start: z.number().min(0),
+  text: text(LIMITS.transcriptSegmentChars).min(1),
+});
+export type TranscriptSegment = z.infer<typeof TranscriptSegmentSchema>;
+export type Transcription = { text: string; segments?: TranscriptSegment[] };
+
 export const TurnSchema = z.object({
   id: z.string().max(40),
   questionId: z.string().max(20),
@@ -113,8 +132,12 @@ export const TurnSchema = z.object({
   skipped: z.boolean().default(false),
   hintUsed: z.boolean().default(false),
   metrics: AnswerMetricsSchema.optional(),
+  transcriptSegments: z.array(TranscriptSegmentSchema).max(LIMITS.transcriptSegments).optional(),
 });
 export type Turn = z.infer<typeof TurnSchema>;
+
+const validScore = z.union([z.number(), z.string().trim().regex(/^\d+(\.\d+)?$/).transform(Number)])
+  .pipe(z.number().min(0).max(100));
 
 export const LlmReportSchema = z.object({
   summary: text(900).catch(""),
@@ -124,28 +147,38 @@ export const LlmReportSchema = z.object({
     .array(
       z.object({
         name: text(60),
-        score: z.coerce.number().min(0).max(100).catch(0),
+        score: validScore,
         evidence: text(240).catch(""),
       }),
     )
-    .max(8)
+    .max(MAX_QUESTIONS)
     .catch([]),
   questions: z
     .array(
       z.object({
-        id: z.string().max(20),
-        score: z.coerce.number().min(0).max(100).catch(0),
+        id: z.string().min(1).max(20),
+        score: validScore,
         whatWorked: text(400).catch(""),
         whatToImprove: text(400).catch(""),
         betterAnswer: text(1200).catch(""),
+        moments: z.array(z.object({
+          turnId: z.string().max(40),
+          segment: z.number().int().min(0).max(LIMITS.transcriptSegments - 1),
+          note: text(240).min(1),
+        })).max(3).optional().catch(undefined),
       }),
     )
-    .max(8),
+    .max(MAX_QUESTIONS).refine(uniqueIds),
   nextSteps: stringList(5, 240),
 });
 export type LlmReport = z.infer<typeof LlmReportSchema>;
 
-export type QuestionReview = LlmReport["questions"][number] & { assessed: boolean };
+export type FeedbackMoment = { turnId: string; start: number; note: string };
+
+export type QuestionReview = Omit<LlmReport["questions"][number], "moments"> & {
+  assessed: boolean;
+  moments?: FeedbackMoment[];
+};
 
 export type Report = Omit<LlmReport, "questions"> & {
   overall: number;
@@ -162,7 +195,11 @@ export const TurnRequestSchema = z.object({
   // Spoken questions are rewritten to build on the conversation; coding exercises stay as planned.
   adaptNext: z.boolean().default(false),
   earlier: z
-    .array(z.object({ question: z.string().max(1200), answer: z.string().max(800) }))
+    .array(z.object({
+      question: z.string().max(1200),
+      answer: z.string().max(LIMITS.priorAnswerChars),
+      code: z.string().max(LIMITS.priorAnswerChars).optional(),
+    }))
     .max(12)
     .default([]),
   allowFollowUp: z.boolean(),
@@ -173,15 +210,29 @@ export const PlanRequestSchema = z.object({
   config: ConfigSchema,
   profile: ProfileSchema.optional(),
   avoid: z.array(z.string().max(600)).max(40).default([]),
+  knownSkills: z.array(text(60)).max(16).default([]),
   focus: z.array(z.object({ id: z.string().max(20), name: z.string().max(80) })).max(8).default([]),
 });
 
 export const ReportRequestSchema = z.object({
   config: ConfigSchema,
-  questions: z.array(QuestionSchema).min(1).max(8),
-  turns: z.array(TurnSchema).min(1).max(40),
+  questions: z.array(QuestionSchema).min(1).max(MAX_QUESTIONS).refine(uniqueIds),
+  turns: z.array(TurnSchema).min(1).max(MAX_QUESTIONS * (1 + Math.max(...DIFFICULTIES.map(d => d.maxFollowUps)))),
 });
 export type ReportRequest = z.infer<typeof ReportRequestSchema>;
+
+export type CameraCue = "headTurned" | "faceMissing" | "multipleFaces";
+
+export type PracticeActivity = Partial<Record<CameraCue | "tabHidden", number>> & {
+  cameraChecked?: boolean;
+};
+
+export type DeviceMode = "camera" | "microphone" | "typed";
+
+// Earlier interviews and setup drafts only stored a microphone-only flag.
+export function deviceModeOf(saved: { deviceMode?: DeviceMode; audioOnly?: boolean }): DeviceMode {
+  return saved.deviceMode ?? (saved.audioOnly ? "microphone" : "camera");
+}
 
 export type Session = {
   id: string;
@@ -194,6 +245,17 @@ export type Session = {
   report?: Report;
   status: "in_progress" | "awaiting_report" | "complete";
   courseId?: string;
+  deviceMode?: DeviceMode;
+  audioOnly?: boolean;
+  answerDraft?: { turnId: string; text: string; code: string };
+  practiceActivity?: PracticeActivity;
+  clarifications?: { turnId: string; ask: string; answer: string }[];
+  // Kept separate from scored turns, course progress and model requests.
+  conversation?: {
+    pending?: Turn;
+    intro?: Turn;
+    questions: { turn: Turn; reply: string }[];
+  };
   // Names of the course skills this interview sent back for review.
   reopened?: string[];
 };

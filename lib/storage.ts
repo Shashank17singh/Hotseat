@@ -2,6 +2,7 @@
 
 import { clear, createStore, del, entries, get, set } from "idb-keyval";
 import { applyInterview } from "./learn";
+import type { PersonalKey } from "./ai-access";
 import type { Course, Session } from "./types";
 
 const sessions = createStore("hotseat-sessions", "sessions");
@@ -10,9 +11,53 @@ const courses = createStore("hotseat-courses", "courses");
 
 const SETUP_KEY = "hotseat.setup";
 const SETTINGS_KEY = "hotseat.settings";
+const PROVIDER_KEY = "hotseat.provider";
+const PERSONAL_KEY = "hotseat.apiKey";
+
+// Remember only the provider across visits. An expired personal session must ask
+// for the key again instead of quietly switching to the site's shared account.
+export function readPersonalKey(): PersonalKey | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const saved = sessionStorage.getItem(PERSONAL_KEY);
+    if (saved) {
+      const entry = JSON.parse(saved);
+      if ((entry.provider === "groq" || entry.provider === "gemini") && typeof entry.key === "string") return entry;
+      throw new Error("Invalid personal key");
+    }
+    const provider = localStorage.getItem(PROVIDER_KEY);
+    if (provider === "groq" || provider === "gemini") return { provider, key: "" };
+    const legacy = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+    if (typeof legacy?.groqKey === "string" && legacy.groqKey.trim()) {
+      const personal: PersonalKey = { provider: "groq", key: legacy.groqKey.trim() };
+      if (!writePersonalKey(personal)) throw new Error("Storage unavailable");
+      delete legacy.groqKey;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(legacy));
+      return personal;
+    }
+    return null;
+  } catch {
+    // Do not use shared quota when we cannot determine the visitor's choice.
+    return { provider: "groq", key: "" };
+  }
+}
+
+export function writePersonalKey(personal: PersonalKey | null) {
+  try {
+    sessionStorage.removeItem(PERSONAL_KEY);
+    if (personal) {
+      localStorage.setItem(PROVIDER_KEY, personal.provider);
+      sessionStorage.setItem(PERSONAL_KEY, JSON.stringify(personal));
+    } else {
+      localStorage.removeItem(PROVIDER_KEY);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type Settings = {
-  groqKey: string;
   voiceURI: string;
   speechRate: number;
   speakQuestions: boolean;
@@ -22,7 +67,6 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  groqKey: "",
   voiceURI: "",
   speechRate: 1,
   speakQuestions: true,
@@ -33,7 +77,9 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export function readSettings(): Settings {
   try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") };
+    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+    delete stored.groqKey;
+    return { ...DEFAULT_SETTINGS, ...stored };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -66,15 +112,16 @@ export function writeSetupDraft(value: unknown) {
 const AVOID_LIMIT = 30;
 
 // Questions this browser has already been asked for a role, so a new interview can steer away from them.
-export async function pastQuestions(role: string) {
+export async function pastInterviewContext(role: string, selfReview = false) {
   try {
-    const past = await listSessions();
-    return past
-      .filter((session) => session.config.role.toLowerCase() === role.toLowerCase())
-      .flatMap((session) => session.plan.questions.map((q) => q.question))
-      .slice(0, AVOID_LIMIT);
+    const past = (await listSessions()).filter((session) => Boolean(session.config.selfReview) === selfReview && session.config.role.toLowerCase() === role.toLowerCase());
+    const avoid = past.flatMap((session) => session.plan.questions.map((q) => q.question)).slice(0, AVOID_LIMIT);
+    const knownSkills = [...new Set(past.flatMap((session) =>
+      session.report ? session.plan.questions.map((q) => q.competency) : [],
+    ))].slice(0, 16);
+    return { avoid, knownSkills };
   } catch {
-    return [];
+    return { avoid: [], knownSkills: [] };
   }
 }
 
@@ -94,9 +141,23 @@ export const saveClip = (sessionId: string, turnId: string, blob: Blob) =>
 export const loadClip = (sessionId: string, turnId: string) =>
   get<Blob>(clipKey(sessionId, turnId), clips);
 
+export async function recordingUsage() {
+  const stored = await entries<string, Blob>(clips);
+  return { count: stored.length, bytes: stored.reduce((sum, [, blob]) => sum + blob.size, 0) };
+}
+
+export const clearRecordings = () => clear(clips);
+
 export async function deleteSession(session: Session) {
   await del(session.id, sessions);
-  await Promise.all(session.turns.map((turn) => del(clipKey(session.id, turn.id), clips)));
+  const turns = [...session.turns];
+  if (session.conversation) {
+    const { intro, questions, pending } = session.conversation;
+    if (intro) turns.push(intro);
+    if (pending) turns.push(pending);
+    turns.push(...questions.map(({ turn }) => turn));
+  }
+  await Promise.all(turns.map((turn) => del(clipKey(session.id, turn.id), clips)));
 }
 
 export const saveCourse = (course: Course) => set(course.id, course, courses);
@@ -124,5 +185,16 @@ export async function feedCourse(session: Session) {
 }
 
 export async function deleteEverything() {
-  await Promise.all([clear(sessions), clear(clips), clear(courses)]);
+  const results = await Promise.allSettled([
+    clear(sessions), clear(clips), clear(courses),
+    Promise.resolve().then(() => {
+      localStorage.removeItem(SETTINGS_KEY);
+      localStorage.removeItem(PROVIDER_KEY);
+      sessionStorage.removeItem(PERSONAL_KEY);
+    }),
+    Promise.resolve().then(() => sessionStorage.removeItem(SETUP_KEY)),
+  ]);
+  if (results.some((result) => result.status === "rejected")) {
+    throw new Error("Some Hotseat data could not be deleted.");
+  }
 }

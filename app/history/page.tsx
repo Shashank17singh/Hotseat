@@ -8,6 +8,7 @@ import { DIFFICULTIES, difficultyOf, labelOf, INTERVIEW_TYPES } from "@/lib/cata
 import { heatStep } from "@/lib/score";
 import { deleteSession, listSessions } from "@/lib/storage";
 import type { Session } from "@/lib/types";
+import { SkillProgress } from "./SkillProgress";
 
 const shortDate = (time: number) => new Date(time).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
@@ -26,7 +27,7 @@ export default function HistoryPage() {
     setSessions((list) => list?.filter((s) => s.id !== session.id) ?? null);
   }
 
-  const scored = (sessions ?? []).filter((s) => s.report).reverse();
+  const scored = (sessions ?? []).filter((s) => s.report && !s.config.selfReview).reverse();
 
   return (
     <>
@@ -51,7 +52,7 @@ export default function HistoryPage() {
 
         {scored.length >= 2 && (
           <section className="section" aria-labelledby="trend-head">
-            <h2 id="trend-head">Your scores over time</h2>
+            <h2 id="trend-head">AI scores over time</h2>
             <p className="section__note">The table below holds the same scores. Compare interviews at the same difficulty for a fair read.</p>
             <HeatCurve
               caption={`Overall scores over time: ${scored.map((s) => `${shortDate(s.createdAt)} ${s.report?.overall}`).join(", ")}`}
@@ -59,6 +60,8 @@ export default function HistoryPage() {
             />
           </section>
         )}
+
+        {sessions && <SkillProgress sessions={sessions} />}
 
         {sessions && sessions.length > 0 && (
           <table className="rows">
@@ -79,7 +82,10 @@ export default function HistoryPage() {
                 return (
                   <tr key={session.id}>
                     <td>{shortDate(session.createdAt)}</td>
-                    <td><Link href={href}>{session.config.role}</Link></td>
+                    <td><Link href={href}>{session.config.role}</Link>
+                      {session.config.company && <p className="field__help">{session.config.company}</p>}
+                      {session.config.selfReview && <p className="field__help">Self-rated</p>}
+                    </td>
                     <td className="hide-narrow">{labelOf(INTERVIEW_TYPES, session.config.type)}</td>
                     <td><span className="scorecell"><span className={`heat-key heat-${difficulty.heat}`} />{difficulty.label}</span></td>
                     <td>

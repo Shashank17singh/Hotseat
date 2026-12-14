@@ -10,7 +10,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
     <>
       <TopBar />
       <main id="main" className="page">
-        <ReportView id={id} />
+        <ReportView key={id} id={id} />
       </main>
     </>
   );

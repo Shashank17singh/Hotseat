@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PresenceTally, isFacing } from "@/lib/presence";
+import { PresenceTally, SustainedActivity, cameraCue, isFacing } from "@/lib/presence";
 
 function face(noseX: number) {
   const points = Array.from({ length: 300 }, () => ({ x: 0, y: 0 }));
@@ -34,5 +34,34 @@ describe("PresenceTally", () => {
 
   it("has no ratio without samples, so the report can omit it", () => {
     expect(new PresenceTally().ratio()).toBeUndefined();
+  });
+});
+
+describe("camera activity", () => {
+  it("distinguishes head direction, absence and multiple faces", () => {
+    expect(cameraCue([face(0.5)])).toBeUndefined();
+    expect(cameraCue([face(0.41)])).toBe("headTurned");
+    expect(cameraCue([])).toBe("faceMissing");
+    expect(cameraCue([face(0.5), face(0.5)])).toBe("multipleFaces");
+  });
+
+  it("records sustained cues once until the view changes", () => {
+    const monitor = new SustainedActivity();
+    expect(monitor.add("headTurned", 0)).toBeUndefined();
+    expect(monitor.add("headTurned", 500)).toBeUndefined();
+    expect(monitor.add("headTurned", 1000)).toBeUndefined();
+    expect(monitor.add("headTurned", 1500)).toBe("headTurned");
+    expect(monitor.add("headTurned", 2000)).toBeUndefined();
+    monitor.add(undefined, 2500);
+    expect(monitor.add("headTurned", 3000)).toBeUndefined();
+    expect(monitor.add("headTurned", 3500)).toBeUndefined();
+    expect(monitor.add("headTurned", 4000)).toBeUndefined();
+    expect(monitor.add("headTurned", 4500)).toBe("headTurned");
+  });
+
+  it("does not count time between widely spaced frames", () => {
+    const monitor = new SustainedActivity();
+    monitor.add("faceMissing", 0);
+    expect(monitor.add("faceMissing", 2000)).toBeUndefined();
   });
 });

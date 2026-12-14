@@ -62,7 +62,14 @@ export const PERSONAS = [
   { id: "tough", label: "Tough", detail: "Direct and hard to impress" },
 ] as const;
 
-export const QUESTION_COUNTS = [3, 5, 8] as const;
+export const QUESTION_COUNTS = [3, 5, 8, 10, 15, 20] as const;
+export const MAX_QUESTIONS = Math.max(...QUESTION_COUNTS);
+
+export function estimatedMinutes(count: number, difficulty: Difficulty, full: boolean) {
+  const { targetSec, maxFollowUps } = difficultyOf(difficulty);
+  // Budget a minute per likely follow-up and four minutes for the opening and Q&A.
+  return Math.ceil(count * (targetSec / 60 + Math.min(maxFollowUps, difficulty === "easy" ? 0.5 : 1)) + (full ? 4 : 0));
+}
 
 export type InterviewType = (typeof INTERVIEW_TYPES)[number]["id"];
 export type Difficulty = (typeof DIFFICULTIES)[number]["id"];

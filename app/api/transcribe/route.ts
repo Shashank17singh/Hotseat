@@ -14,5 +14,5 @@ export const POST = aiRoute(async (request, { apiKey }) => {
   if (audio.size > LIMITS.audioBytes) {
     throw new ApiError("too_large", "That answer is too long to transcribe. Keep answers under 20 minutes.");
   }
-  return { text: await transcribe(audio, apiKey) };
+  return transcribe(audio, apiKey);
 });

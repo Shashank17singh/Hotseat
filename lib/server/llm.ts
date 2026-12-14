@@ -1,5 +1,8 @@
 import OpenAI, { APIConnectionError, APIError, toFile } from "openai";
 import type { z } from "zod";
+import type { ConnectionResult, PersonalKey } from "../ai-access";
+import { LIMITS } from "../types";
+import type { Transcription } from "../types";
 import { ApiError } from "./errors";
 import { mockCompletion, mockTranscript } from "./mock";
 
@@ -10,28 +13,42 @@ type Provider = { name: string; client: OpenAI; models: Record<Tier, string> };
 
 const TIMEOUT_MS = 45_000;
 
-function providers(visitorKey?: string): Provider[] {
+export function sharedCloudEnabled() {
+  return process.env.HOTSEAT_SHARED_AI?.trim().toLowerCase() !== "false";
+}
+
+function providers(visitorKey?: PersonalKey, maxRetries = 1): Provider[] {
+  const local = process.env.HOTSEAT_LOCAL_MODEL?.trim();
+  if (local && !visitorKey) {
+    return [{
+      name: "local",
+      client: new OpenAI({ apiKey: "local", baseURL: "http://127.0.0.1:11434/v1", maxRetries: 0, timeout: TIMEOUT_MS }),
+      models: { fast: local, deep: local },
+    }];
+  }
   const list: Provider[] = [];
-  const groqKey = visitorKey || process.env.GROQ_API_KEY;
+  // A personal request must never acquire a second provider or a shared credential.
+  const shared = !visitorKey && sharedCloudEnabled();
+  const groqKey = visitorKey?.provider === "groq" ? visitorKey.key : shared && process.env.GROQ_API_KEY?.trim();
   if (groqKey) {
     list.push({
       name: "groq",
-      client: new OpenAI({ apiKey: groqKey, baseURL: "https://api.groq.com/openai/v1", maxRetries: 1, timeout: TIMEOUT_MS }),
+      client: new OpenAI({ apiKey: groqKey, baseURL: "https://api.groq.com/openai/v1", maxRetries, timeout: TIMEOUT_MS }),
       models: {
         fast: process.env.GROQ_MODEL_FAST || "openai/gpt-oss-20b",
         deep: process.env.GROQ_MODEL_DEEP || "openai/gpt-oss-120b",
       },
     });
   }
-  // Visitors who bring a key are never routed through the deployment's fallback quota.
-  if (!visitorKey && process.env.GEMINI_API_KEY) {
-    const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const geminiKey = visitorKey?.provider === "gemini" ? visitorKey.key : shared && process.env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
     list.push({
       name: "gemini",
       client: new OpenAI({
-        apiKey: process.env.GEMINI_API_KEY,
+        apiKey: geminiKey,
         baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
-        maxRetries: 1,
+        maxRetries,
         timeout: TIMEOUT_MS,
       }),
       models: { fast: model, deep: model },
@@ -45,7 +62,8 @@ export function isMock() {
 }
 
 export function hasServerKey() {
-  return isMock() || Boolean(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
+  return isMock() || Boolean(process.env.HOTSEAT_LOCAL_MODEL?.trim() ||
+    (sharedCloudEnabled() && (process.env.GROQ_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim())));
 }
 
 export function parseJson(raw: string): unknown {
@@ -65,8 +83,12 @@ function toApiError(error: unknown): ApiError {
     const retryAfter = Number(error.headers?.get("retry-after"));
     return new ApiError("rate_limited", "The AI service hit its rate limit.", Number.isFinite(retryAfter) ? retryAfter : 30);
   }
-  if (error instanceof APIError && (error.status === 401 || error.status === 403)) {
+  if (error instanceof APIError && (error.status === 401 || error.status === 403 ||
+    (error.status === 400 && /API_KEY_INVALID|API key not valid/i.test(error.message)))) {
     return new ApiError("no_key", "The AI service rejected the API key. Check it in Settings.");
+  }
+  if (error instanceof APIError && error.status === 404) {
+    return new ApiError("upstream", "The configured model is unavailable. Check model access or choose another provider.");
   }
   return new ApiError("upstream", "The AI service did not respond. Try again.");
 }
@@ -79,10 +101,25 @@ async function callModel(provider: Provider, tier: Tier, system: string, user: s
       { role: "user", content: user },
     ],
     response_format: { type: "json_object" },
-    max_completion_tokens: maxTokens,
+    ...(provider.name === "groq" ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
     ...(temperature === undefined ? {} : { temperature }),
   });
   return response.choices[0]?.message?.content ?? "";
+}
+
+export async function testConnection(apiKey?: PersonalKey): Promise<ConnectionResult> {
+  if (!apiKey) throw new ApiError("no_key", "Enter a personal API key to test.");
+  if (isMock()) throw new ApiError("invalid", "This demo uses simulated replies. Live key testing is disabled.");
+  const [provider] = providers(apiKey, 0);
+  try {
+    const raw = await callModel(provider, "deep", "Return only the requested JSON object.", 'Reply with {"ok":true}.', 512);
+    const result = parseJson(raw);
+    if (!result || typeof result !== "object" || !("ok" in result) || result.ok !== true) throw new SyntaxError();
+    return { provider: apiKey.provider, model: provider.models.deep };
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new ApiError("upstream", "The model replied without the expected JSON. Try again.");
+    throw toApiError(error);
+  }
 }
 
 export async function completeJson<S extends z.ZodType>(options: {
@@ -93,7 +130,7 @@ export async function completeJson<S extends z.ZodType>(options: {
   schema: S;
   maxTokens: number;
   temperature?: number;
-  apiKey?: string;
+  apiKey?: PersonalKey;
 }): Promise<z.output<S>> {
   const { task, tier, system, user, schema, maxTokens, temperature, apiKey } = options;
 
@@ -103,7 +140,7 @@ export async function completeJson<S extends z.ZodType>(options: {
 
   const available = providers(apiKey);
   if (available.length === 0) {
-    throw new ApiError("no_key", "No AI key is configured. Add a free Groq key in Settings.");
+    throw new ApiError("no_key", "No AI key is configured. Add a Groq or Gemini key in Settings.");
   }
 
   let lastError: unknown;
@@ -138,21 +175,25 @@ const SILENCE_PHRASES = new Set([
   "you", "bye", "byebye", "ok", "okay", "hmm", "um", "uh", "pleasesubscribe",
 ]);
 
-const lettersOnly = (text: string) => text.toLowerCase().replace(/[^a-z]/g, "");
+const speechKey = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 // On silence Whisper tends to invent text, often by repeating its own prompt back.
 export function spokenText(result: { text: string; segments?: { text: string; no_speech_prob: number }[] }) {
   const text = result.segments
     ? result.segments.filter((s) => s.no_speech_prob < NO_SPEECH_LIMIT).map((s) => s.text).join("").trim()
     : result.text.trim();
-  const letters = lettersOnly(text);
-  return SILENCE_PHRASES.has(letters) || lettersOnly(VERBATIM_PROMPT).includes(letters) ? "" : text;
+  const key = speechKey(text);
+  if (!key || SILENCE_PHRASES.has(key)) return "";
+  return key.length >= 8 && speechKey(VERBATIM_PROMPT).includes(key) ? "" : text;
 }
 
-export async function transcribe(audio: File, apiKey?: string) {
+export async function transcribe(audio: File, apiKey?: PersonalKey): Promise<Transcription> {
+  if (apiKey?.provider === "gemini") {
+    throw new ApiError("no_key", "Gemini interviews use browser captions. Review the captions or type your answer.");
+  }
   if (isMock()) return mockTranscript();
 
-  const key = apiKey || process.env.GROQ_API_KEY;
+  const key = apiKey ? apiKey.key : sharedCloudEnabled() && !process.env.HOTSEAT_LOCAL_MODEL?.trim() && process.env.GROQ_API_KEY?.trim();
   if (!key) {
     throw new ApiError("no_key", "Speech transcription needs a Groq key. Add one in Settings, or type your answer.");
   }
@@ -164,8 +205,15 @@ export async function transcribe(audio: File, apiKey?: string) {
       prompt: VERBATIM_PROMPT,
       language: "en",
       response_format: "verbose_json",
+      timestamp_granularities: ["segment"],
     });
-    return spokenText(result);
+    const text = spokenText(result);
+    if (!text) return { text };
+    const segments = result.segments
+      ?.filter((segment) => segment.no_speech_prob < NO_SPEECH_LIMIT && Number.isFinite(segment.start) && segment.start >= 0 && segment.text.trim())
+      .slice(0, LIMITS.transcriptSegments)
+      .map((segment) => ({ start: segment.start, text: segment.text.trim().slice(0, LIMITS.transcriptSegmentChars) }));
+    return { text, segments };
   } catch (error) {
     throw toApiError(error);
   }

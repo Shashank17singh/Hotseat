@@ -14,14 +14,18 @@ function statusOf(error: unknown): MediaStatus {
 const VIDEO = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } };
 const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 
-export function useMedia() {
+export function useMedia(audioOnly = false) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [status, setStatus] = useState<MediaStatus>("idle");
   const [micOn, setMicOn] = useState(true);
-  const [cameraOn, setCameraOn] = useState(true);
+  const [cameraOn, setCameraOn] = useState(!audioOnly);
   const streamRef = useRef<MediaStream | null>(null);
+  const pending = useRef<Promise<MediaStream | null> | null>(null);
+  const requestVersion = useRef(0);
 
   const stop = useCallback(() => {
+    requestVersion.current += 1;
+    pending.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     setStream(null);
@@ -30,30 +34,45 @@ export function useMedia() {
 
   const start = useCallback(async () => {
     if (streamRef.current) return streamRef.current;
+    if (pending.current) return pending.current;
     if (!navigator.mediaDevices?.getUserMedia) {
       setStatus("unsupported");
       return null;
     }
-    setStatus("requesting");
-    try {
-      let media: MediaStream;
+    const version = ++requestVersion.current;
+    const isCurrent = () => requestVersion.current === version;
+    async function openDevices() {
       try {
-        media = await navigator.mediaDevices.getUserMedia({ audio: AUDIO, video: VIDEO });
+        let media: MediaStream;
+        try {
+          media = await navigator.mediaDevices.getUserMedia({ audio: AUDIO, video: audioOnly ? false : VIDEO });
+        } catch (error) {
+          if (!isCurrent()) return null;
+          // A machine with a mic but no camera can still do the whole interview by voice.
+          if (audioOnly || statusOf(error) !== "missing") throw error;
+          media = await navigator.mediaDevices.getUserMedia({ audio: AUDIO });
+        }
+        if (!isCurrent()) {
+          media.getTracks().forEach((track) => track.stop());
+          return null;
+        }
+        streamRef.current = media;
+        setStream(media);
+        setMicOn(media.getAudioTracks().some((track) => track.enabled));
+        setCameraOn(media.getVideoTracks().some((track) => track.enabled));
+        setStatus("ready");
+        return media;
       } catch (error) {
-        // A machine with a mic but no camera can still do the whole interview by voice.
-        if (statusOf(error) !== "missing") throw error;
-        media = await navigator.mediaDevices.getUserMedia({ audio: AUDIO });
-        setCameraOn(false);
+        if (isCurrent()) setStatus(statusOf(error));
+        return null;
       }
-      streamRef.current = media;
-      setStream(media);
-      setStatus("ready");
-      return media;
-    } catch (error) {
-      setStatus(statusOf(error));
-      return null;
     }
-  }, []);
+    setStatus("requesting");
+    pending.current = openDevices().finally(() => {
+      if (isCurrent()) pending.current = null;
+    });
+    return pending.current;
+  }, [audioOnly]);
 
   const toggleMic = useCallback(() => {
     setMicOn((on) => {
@@ -74,16 +93,16 @@ export function useMedia() {
   return { stream, status, micOn, cameraOn, start, stop, toggleMic, toggleCamera };
 }
 
-export function mediaMessage(status: MediaStatus) {
+export function mediaMessage(status: MediaStatus, audioOnly = false) {
   switch (status) {
     case "denied":
-      return "Camera and microphone access is blocked. Allow it in your browser's site settings, or type your answers instead.";
+      return `${audioOnly ? "Microphone" : "Camera and microphone"} access is blocked. Allow it in your browser's site settings, or type your answers instead.`;
     case "missing":
       return "No microphone was found. Connect one, or type your answers instead.";
     case "unsupported":
       return "This browser cannot use a microphone here. The site must be on HTTPS, or you can type your answers.";
     case "error":
-      return "The camera or microphone could not start. It may be in use by another app.";
+      return `The ${audioOnly ? "microphone" : "camera or microphone"} could not start. It may be in use by another app.`;
     default:
       return "";
   }

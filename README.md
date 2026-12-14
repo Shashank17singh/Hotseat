@@ -1,6 +1,6 @@
 # Hotseat
 
-A spoken mock interview that builds questions from your resume, presses you with follow-ups, and scores every answer. Runs in the browser with your mic and camera.
+Practise a job interview with spoken questions and typed or recorded answers. Choose an AI interviewer or use guided practice without an API key.
 
 > **Live Deployments:**
 > * **Interactive Web Application (Vercel):** [hotseat-black-chi.vercel.app](https://hotseat-black-chi.vercel.app/)
@@ -11,7 +11,7 @@ You:         "Retries. We hit the same job twice until we added idempotency keys
 Interviewer: "How did you test that the keys actually held under load?"
 ```
 
-Each question builds on what you just said, and the report scores only what you actually answered.
+An early finish leaves unreached questions out of your score. A deliberate skip counts as zero. A hint costs five points on that question.
 
 ---
 
@@ -33,7 +33,7 @@ Sessions, recordings, and course data live entirely in your browser via IndexedD
 graph TD
     subgraph "Setup"
     A[Resume PDF / DOCX / TXT] -->|unpdf / mammoth| B(Raw Text)
-    B -->|Groq LLM + Zod Schema| C[Structured Profile]
+    B -->|Selected model + Zod Schema| C[Structured Profile]
     D[Role, Difficulty, Job Description] --> E{Interview Plan}
     C --> E
     end
@@ -42,7 +42,7 @@ graph TD
     E --> F[Question Read Aloud with Subtitles]
     F --> G[Mic and Camera Recording]
     G -->|Silence Check| H(Whisper Transcript)
-    H --> I{Groq Interviewer}
+    H --> I{AI Interviewer}
     I -->|Follow-Up or Adapted Question| F
     end
 
@@ -66,7 +66,7 @@ graph TD
 
 ```mermaid
 graph TD
-    A[Resume or Topics] -->|Groq LLM + Zod Schema| B[Skill Path, Foundations First]
+    A[Resume or Topics] -->|Selected model + Zod Schema| B[Skill Path, Foundations First]
     B --> C[Placement Quiz]
     C --> H[Draft Lesson Built on Your Projects]
     I[Official Docs via Context7] --> J{AI Fact-Check}
@@ -96,9 +96,19 @@ Lessons are validated against official technical documentation (such as FastAPI,
 
 | Feature | Description |
 | ------- | ----------- |
-| **Resume-Based Targeting** | Ingests PDF, DOCX, or text; questions are tied directly to candidate projects and tech stacks |
+| **Guided practice** | Work through a case for your role. Ask for facts and decide what to do when circumstances change. Score your answers with a checklist. Self-ratings stay separate from AI scores. |
+| **Company simulations** | Choose one of eight illustrative cases or write your own. These exercises have no employer endorsement. |
+| **Skill drills** | Select a weak skill in a report or History to start a focused three-question round. |
+| **Answer comparisons** | Compare answers, code, follow-ups and feedback across attempts with the same role, skill, difficulty, level and scoring method. |
+| **Report downloads** | Save a standalone HTML report, print to PDF, or download full session data in JSON. Feedback can quote personal information. Review it before sharing. |
+| **Practice activity** | Opt in to local tab and camera cues. Movement cannot establish cheating and never changes your score. |
+| **Resume-Based Targeting** | Upload a PDF, DOCX or text resume to focus AI questions on your work. |
 | **Customizable Formats** | Behavioural, technical, system design, HR screening, or mixed across 22 preset roles and custom titles |
-| **Dynamic Voice Interviewer** | Spoken prompts with toggleable captions, audio recording, and device preview checks |
+| **Interview room** | Read the briefing, check your devices and meet Maya. Replay a question, toggle captions or open the conversation history during a round. |
+| **Full interview** | Introduce yourself, discuss your work, handle a case and ask up to three questions about a fictional workplace. The introduction and closing questions stay out of your score. |
+| **Ask Maya** | Ask for more context, check assumptions or clarify how much detail to give. These questions leave your score and draft alone. |
+| **Hands-free conversation** | Choose a pause and review time in the lobby. After a spoken question, recording starts automatically. Choose **Review first** during the countdown to edit your answer. |
+| **Recording review** | Listen back, edit the transcript, download a take or retry a failed transcription. Remove saved recordings in Settings while keeping your scores and transcripts. |
 | **Adaptive Follow-Ups** | Questions dynamically pivot based on prior responses without repeating historical queries |
 | **Pre-Flight Silence Detection** | Silent or muted recordings are caught client-side before dispatching to the LLM |
 | **Scored Feedback Reports** | Per-question competencies, constructive critique, model responses, and pacing metrics |
@@ -112,8 +122,8 @@ Lessons are validated against official technical documentation (such as FastAPI,
 | Component | Technology |
 | --------- | ---------- |
 | Web Framework | Next.js 16 (App Router), React 19, TypeScript |
-| Inference & Speech | Groq API (`openai/gpt-oss-120b`, `whisper-large-v3-turbo`) |
-| Fallback Models | Gemini API (OpenAI-compatible endpoints) |
+| AI interviews and lessons | Groq, Gemini or a local model |
+| Spoken answers | Groq Whisper, browser captions or manual transcripts |
 | Speech & Media APIs | Web Speech API, MediaRecorder, Web Audio API |
 | Device AI & Tracking | MediaPipe Face Landmarker |
 | Document Extraction | unpdf, mammoth |
@@ -161,7 +171,7 @@ Hotseat/
 ### Prerequisites
 
 - Node.js 20+
-- A [Groq API key](https://console.groq.com/keys)
+- Guided practice needs only the app and a browser. AI and transcription options appear below.
 
 ### 1. Clone the repository
 
@@ -173,10 +183,36 @@ cd Hotseat
 ### 2. Install dependencies
 
 ```bash
-npm install
+npm ci
 ```
 
-### 3. Configure environment variables
+### 3. Choose how to practise
+
+**Guided practice** works without environment variables or an account. Choose a role in Setup and type your answers, or select a microphone for voice rehearsal. The questions and self-assessment run in your browser. Live captions may use an online browser speech service. If captions fail, replay your recording and type what you said. Score each answer with the checklist after your last question.
+
+**Interview length** starts at 15 main questions for a new setup. Choose 3, 5, 8, 10, 15 or 20. The lobby estimates how long the interview might take. Follow-ups depend on your answers and difficulty. The time targets are guides, so you can finish your thought.
+
+**Full interview** starts selected for rounds of 10 or more. Change it in the lobby. Aim for a one-minute introduction. Extended guided rounds can pick up a topic from your introduction and use it in the first question. Finish by asking up to three questions about the role, or say “No more questions” to end. The simulated replies describe a fictional team. Check actual workplace policies with the employer.
+
+Introductions and closing questions use typing or browser captions, even in AI interviews. The browser may process captions online. These extra exchanges are saved with your session, appear in the report and JSON export, and stay out of Hotseat’s model requests and scores.
+
+**Interviewer style** changes how Maya speaks. Friendly gives you room to think, Neutral asks about your reasoning and Tough challenges a decision. Guided practice uses written cases and selects follow-ups using cues in your answer. For example, mentioning refunds in a revenue reconciliation case can prompt a question about sales and refunds in different months.
+
+**Hands-free conversation** is optional. Choose a microphone, enable spoken questions and check the box in the lobby. Relaxed waits for four seconds of silence after you speak and gives you three seconds to review. Quick replies waits for two seconds of silence and gives you one second to review. Select **Manual mode** to control later turns. Switching tabs pauses hands-free mode. Use the manual controls for coding questions.
+
+**Ask Maya** opens a list of questions. You can also say or type “Repeat the question” or “Give me more context” on its own and submit it. Hotseat recognises these requests from the transcript and returns to the same question. Use the hints separately if you want coaching. Each hint costs five points.
+
+**Local AI** uses a chat model on the computer running Hotseat. Start an OpenAI-compatible server listening at `http://127.0.0.1:11434/v1` with chat completions and JSON output enabled. Set `HOTSEAT_LOCAL_MODEL` in `.env.local` to the installed model name. Restart Hotseat. Use typed answers. Local inference needs enough memory and processing power for the chosen model. A local server takes precedence over shared cloud keys. A personal key overrides it.
+
+**Personal access**. In Settings, choose [Groq](https://console.groq.com/keys) or [Google Gemini](https://aistudio.google.com/apikey). Paste a key or import a small `.txt` file containing just the key. **Test connection** makes one short request to the interview planning model. Your provider's quotas and pricing apply. Personal requests stay with that provider even if it rejects the key or runs out of quota.
+
+The browser reads the file locally. It remembers your provider and keeps the key in tab session storage. A saved Groq key from an earlier version moves to the current tab. Choose **Remove key** when finished. Only use a trusted Hotseat server over HTTPS or localhost. The server receives the key in a request header and forwards it to your chosen provider. Exclude `x-groq-key` and `x-gemini-key` from proxy logs and request traces.
+
+Groq transcribes recorded answers before review. Personal Gemini interviews use browser captions or typing. Captions may use an online speech service. Only the text goes to Gemini.
+
+**Shared access**. Hotseat tries Groq first and can use Gemini for chat when Groq is unavailable. Gemini also works as the only shared chat provider. Set `HOTSEAT_SHARED_AI=false` to disable shared cloud chat and transcription while keeping personal keys, guided practice and local models available.
+
+The app sends `x-hotseat-provider` with AI requests. Direct API clients must send `x-hotseat-provider: shared` to use server access. Personal requests use `groq` or `gemini` with the matching key header. If credentials disappear in transit, the server rejects the request before calling a provider or counting it against shared usage.
 
 ```bash
 cp .env.example .env.local
@@ -184,7 +220,7 @@ cp .env.example .env.local
 # GROQ_API_KEY=your_api_key_here
 ```
 
-To test the application locally without an active API key, set `LLM_PROVIDER=mock` in `.env.local`.
+For development tests, `LLM_PROVIDER=mock` returns scripted answers and scores. Leave it unset for practice and production.
 
 ### 4. Start development server
 
@@ -220,8 +256,9 @@ The application is optimized for deployment on Vercel:
 
 1. Import the repository on [Vercel](https://vercel.com/new).
 2. Configure environment variables in the project settings:
-   - `GROQ_API_KEY` (Required for speech-to-text and interviewer inference)
-   - `GEMINI_API_KEY` (Optional fallback provider)
+   - `GROQ_API_KEY` (Optional shared AI access and speech transcription)
+   - `GEMINI_API_KEY` (Optional shared chat provider)
+   - `HOTSEAT_SHARED_AI` (Set to `false` to disable both shared cloud keys)
    - `RATE_LIMIT_PER_HOUR` (Optional rate limiter threshold, default 60)
 3. Deploy. Browser permissions require HTTPS in production environments.
 
@@ -233,7 +270,8 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 
 - Speech-to-text transcription and audio analysis are tuned for English language input.
 - System voice synthesis relies on client Web Speech API synthesizers and may vary between browser vendors.
-- Audio and video analysis occurs entirely in browser memory; device performance may affect high-framerate MediaPipe detection on low-end hardware.
+- Camera checks run in the browser. Groq receives audio for transcription when you submit a recording for transcription. Live captions may use your browser's speech service.
+- Browser storage holds practice history and recordings. Clearing it removes that history. Reports omit recordings. JSON exports can include your resume profile, job description and full answers.
 
 ---
 
