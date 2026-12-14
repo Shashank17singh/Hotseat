@@ -1,5 +1,5 @@
 import { difficultyOf } from "./catalog";
-import { advanced, questionKey, tooBasic } from "./difficulty";
+import { advanced, exceedsLevel, questionKey, tooBasic } from "./difficulty";
 import { clarificationOptions, practiceScenario } from "./practice";
 import { closingReply, conversationTurn, introduction, openingCallback, QUESTION_LIMIT, wantsToFinish } from "./conversation";
 import { LIMITS } from "./types";
@@ -364,7 +364,7 @@ function applyReply(state: RoomState, reply: TurnReply): RoomState {
     ...session.turns.map(item => questionKey(item.prompt)),
     ...session.plan.questions.map(item => questionKey(item.question)),
   ]);
-  const fresh = followUp && !reserved.has(questionKey(followUp));
+  const fresh = followUp && !reserved.has(questionKey(followUp)) && !exceedsLevel(session.config, followUp);
   if (reply.action === "follow_up" && fresh && canFollowUp(session, question.id)) {
     const turn = makeTurn(session, question, "follow_up", followUp);
     return {
@@ -398,8 +398,8 @@ function applyReply(state: RoomState, reply: TurnReply): RoomState {
   }
 
   const duplicate = reserved.has(questionKey(reply.nextQuestion));
-  const softened = advanced(session.config) && tooBasic(reply.nextQuestion);
-  const asked = duplicate || softened ? next : adaptQuestion(next, reply);
+  const wrongLevel = advanced(session.config) ? tooBasic(reply.nextQuestion) : exceedsLevel(session.config, reply.nextQuestion);
+  const asked = duplicate || wrongLevel ? next : adaptQuestion(next, reply);
   const questions = session.plan.questions.map((q) => (q.id === asked.id ? asked : q));
   const startCase = session.config.selfReview && session.config.questionCount >= 10 && asked.id === "q1";
   const prompt = startCase ? joinSpoken(["Let’s try a situation you might face in this role.", practiceScenario(session.config), asked.question]) : asked.question;

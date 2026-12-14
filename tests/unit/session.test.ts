@@ -231,6 +231,13 @@ describe("follow-ups", () => {
 });
 
 describe("questions that build on the conversation", () => {
+  it("keeps an easy planned question when an AI rewrite introduces multiple design trade-offs", () => {
+    const start = reduce(initialState(session({ config: { ...config, difficulty: "easy" } })), { type: "begin" });
+    const rewrite = "How would you decide between synchronous and asynchronous inventory checks, and how would you handle a complete outage?";
+    const state = reduce(answer(start), { type: "reply", reply: { ...next, nextQuestion: rewrite } });
+    expect(currentTurn(state)?.prompt).toBe(start.session.plan.questions[1].question);
+  });
+
   it("keeps a later planned question out of follow-ups and rewrites", () => {
     const current = answer(begun());
     for (const reply of [{ ...next, nextQuestion: "Question NUMBER 3!" }, { ...follow, followUp: "Question NUMBER 3!" }]) {

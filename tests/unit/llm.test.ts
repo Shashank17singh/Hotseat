@@ -38,6 +38,28 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it.each([
+  ["groq", "easy", "Our background worker records each order and sends a confirmation. How would you design it to handle failures and ensure each order is processed exactly once?"],
+  ["gemini", "medium", "How would you design this worker queue to ensure that every confirmation is sent exactly once, even if the worker crashes midway through a task?"],
+] as const)("scopes a %s %s delivery guarantee down to the selected level", async (provider, difficulty, prompt) => {
+  const first = { ...question(1), question: prompt, competency: "Order processing", signals: ["Guarantees exactly-once processing"] };
+  const routine = { ...question(2), question: "What status would you check on an order before sending its confirmation?" };
+  fetchMock.mockImplementation(async () => completion(JSON.stringify({
+    greeting: "Welcome to the interview.", questions: [first, routine, question(3)],
+  })));
+  const result = await plan(new Request("http://test/api/plan", {
+    method: "POST", headers: { ["x-" + provider + "-key"]: "personal" },
+    body: JSON.stringify({ config: { ...config, difficulty, type: "technical" } }),
+  }));
+  expect(result.status).toBe(200);
+  const { questions } = await result.json();
+  expect(questions[0]).toMatchObject({ id: first.id, competency: first.competency });
+  expect(questions[0].question).not.toBe(prompt);
+  expect(questions[0].signals).not.toEqual(first.signals);
+  expect(questions[1]).toEqual(routine);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 it.each(["groq", "gemini"])("raises shallow %s questions in one call while retaining concrete cases and code", async provider => {
   const hard = { ...question(2), question: "A worker dies after writing a receipt but before acknowledging the job. How would you prevent double billing on replay?" };
   const code = { ...question(3), answerFormat: "code", question: "Implement a bounded queue with constant-time reads and writes." };

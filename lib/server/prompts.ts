@@ -12,30 +12,42 @@ const data = (name: string, value: string) => `<data name="${name}">\n${value.re
 const answerData = (answer: string, code?: string) =>
   data("candidate_answer", code ? `${answer ? `${answer}\n\n` : ""}Code:\n${code}` : answer);
 
+// Keep the same limits when planning and when personalising the next spoken question.
+function difficultyRule(config: InterviewConfig) {
+  const task = {
+    easy: "Ask for one observable step in a familiar, working process. A beginner can answer in one sentence. Give a concrete example to work from and ask for a single input, check, action or observation. No second task, trade-offs, outages, scaling, architecture, guarantees or code. Keep each question under 25 words.",
+    medium: "Present one routine problem with a known cause or symptom and a single clear goal. Ask for a practical fix and one way to verify it. Keep the scope local to one component or workflow. No competing targets, architecture decisions, distributed guarantees or cascading failures. Keep each question under 35 words.",
+    hard: "Force a choice between two viable approaches under a concrete constraint that makes the obvious answer risky. Ask which to choose and why the other could fail. Give enough facts to decide. Keep each question under 50 words.",
+    bar_raiser: "In every main question, give two competing goals, a concrete cost or limit, and a missing or contradictory fact. Require a decision now and an explicit reversal threshold. Ask naturally what measurable result would make them change course. Keep each question under 60 words.",
+  }[config.difficulty];
+  return "Hold this level for every main question, including the last. Seniority sets responsibility and persona sets tone. Neither changes the difficulty. " + task;
+}
+
 function describe(config: InterviewConfig) {
   const difficulty = difficultyOf(config.difficulty);
   return [
     data("role", config.role),
     `Seniority: ${labelOf(SENIORITIES, config.seniority)}`,
-    {
+    advanced(config) ? {
       student: "Scope the decision to a class project, internship or small hypothetical task. No employment history required.",
       junior: "Focus on a change the candidate can own, how to verify it and when to involve a teammate.",
       mid: "Expect independent delivery from an ambiguous requirement through rollout, measurement and recovery.",
       senior: "Expect cross-team judgement, downstream effects and a plan to contain failures in production.",
       lead: "Expect decisions across teams with competing incentives, limited resources and long-term consequences.",
-    }[config.seniority],
+    }[config.seniority] : "Use the stated seniority to choose a familiar responsibility. Focus on one part of that responsibility.",
     `Interview type: ${labelOf(INTERVIEW_TYPES, config.type)}`,
     `Difficulty: ${difficulty.label} (${difficulty.detail})`,
     {
       easy: "One familiar, bounded task at a time. A correct first step with a reason is enough.",
-      medium: "Apply a role skill to a concrete situation. Expect a reasoned choice and a practical check of the outcome.",
+      medium: "Apply a role skill to one everyday situation. Expect a practical solution and a check of the outcome.",
       hard: "Every main question must pit two plausible options against a concrete constraint or failure. Expect a defended choice, the rejected alternative and evidence to test it.",
       bar_raiser: "Every main question must force a consequential decision with competing constraints and incomplete or contradictory evidence. Expect a defensible assumption, a bound on the downside and a specific condition for reversing course.",
     }[config.difficulty],
     `Interviewer manner: ${labelOf(PERSONAS, config.persona)}. ${{
       friendly: "Give the candidate space to think. If they get stuck, narrow the question without supplying the answer.",
       neutral: "Use concise, curious questions. Follow the evidence and ask what changed as a result.",
-      tough: "Challenge an assumption or introduce one realistic constraint. Stay respectful and let a well-supported decision stand.",
+      tough: advanced(config) ? "Challenge an assumption or introduce one realistic constraint. Stay respectful and let a well-supported decision stand."
+        : "Be direct. Ask for a precise answer within the stated scope.",
     }[config.persona]}`,
     config.company ? data("company", config.company) : "",
     config.companyContext ? data("practice_scenario", config.companyContext) : "",
@@ -60,8 +72,8 @@ export function planPrompt(config: InterviewConfig, profile?: ResumeProfile, avo
   const material = [
     config.company ? "Run an illustrative company simulation. Apply the role to a concrete company problem in each question. Use supplied context where available. Never claim access to an employer's interview questions, internal process or official scoring criteria." : "",
     scenario && !config.companyContext ? data("practice_scenario", scenario) : "",
-    "Your first name is Maya. Open by welcoming the applicant, naming the role and briefly setting expectations. Start with a real project or decision. Progress to a role-specific situation, then a harder trade-off. Ask one clear question at a time. Avoid generic numbered prompts and repeated introductions.",
-    config.questionCount >= 10 ? "The room handles the personal introduction and closing Q&A separately. Do not use a question slot for either. Structure an extended conversation around a recent piece of work, role skills, a realistic case that evolves with new information, and a final judgement call. Every question must test a distinct decision. Keep each prompt brief enough to speak aloud." : "",
+    "Your first name is Maya. Welcome the applicant, name the role and briefly set expectations. Move between realistic work examples and different role skills at the same difficulty. Ask one clear question at a time. Avoid generic numbered prompts and repeated introductions.",
+    config.questionCount >= 10 ? "The room handles the personal introduction and closing Q&A separately. Do not use a question slot for either. Explore recent work, role skills and an evolving case. Test a different aspect on each turn." : "",
     config.focusSkill ? "This is a focused retry. Ask about the focus skill from different angles using fresh scenarios. Use the exact focus_skill text as the competency for every question." : "",
     profile ? data("resume_profile", JSON.stringify(profile)) : "Use self-contained scenarios at the selected level. Do not assume previous employers, projects or tools.",
     advanced(config) ? [
@@ -84,7 +96,7 @@ export function planPrompt(config: InterviewConfig, profile?: ResumeProfile, avo
     .join("\n\n");
 
   return {
-    system: `You are an experienced hiring manager planning a real interview. Questions must be what a strong interviewer at a good company would actually ask, sized for the stated seniority and difficulty. Each question is one spoken sentence or two, with no bullet points or markdown, because it will be read aloud. When a resume is given, tie at least half the questions to specific projects or roles in it, naming them. Prefer a concrete scenario to a stock question such as "tell me about yourself" or "what is your greatest weakness". Never ask about age, family, religion, health, nationality, or anything else that is illegal or improper in a hiring process. ${DATA_RULE}`,
+    system: `You are an experienced hiring manager planning a real interview. ${difficultyRule(config)} Write one or two spoken sentences per question. Avoid bullet points, markdown and interview jargon. When a resume is given, tie at least half the questions to specific projects or roles in it, naming them. Prefer a concrete scenario to a stock question such as "tell me about yourself" or "what is your greatest weakness". Never ask about age, family, religion, health, nationality, or anything else that is illegal or improper in a hiring process. ${DATA_RULE}`,
     user: `${describe(config)}
 
 ${material}
@@ -129,7 +141,7 @@ export function turnPrompt(request: TurnRequest) {
       : "The next question will be read after your reply, so do not ask it yourself.";
 
   return {
-    system: `You are Maya, a hiring manager in a spoken interview. Listen for a specific choice in the last answer. For a follow-up, ask one short question about that choice, a missing detail or a consequence. When changing topics, connect to an earlier answer where relevant. You may introduce a hypothetical complication in a case, clearly presented as new information. Refer only to what the candidate actually said and never invent or assume details about them. Leave acknowledgement empty unless it adds context. Avoid stock praise, coaching and scores. Use plain spoken sentences without markdown. ${DATA_RULE}`,
+    system: `You are Maya, a hiring manager in a spoken interview. ${difficultyRule(config)} Listen for a specific choice in the last answer. For a follow-up, ask one short question about that choice, a missing detail or a consequence. When changing topics, connect to an earlier answer where relevant. Refer only to what the candidate actually said and never invent or assume details about them. Leave acknowledgement empty unless it adds context. Avoid stock praise, coaching and scores. Use plain spoken sentences without markdown. ${DATA_RULE}`,
     user: `${describe(config)}
 
 ${earlier}Main question: ${request.question}
