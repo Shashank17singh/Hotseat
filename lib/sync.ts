@@ -69,9 +69,12 @@ class Conflict extends Error {}
 class Missing extends Error {}
 
 async function send(proof: string, op: string, fields?: { ciphertext: string; version?: string }) {
+  // Allow a slow first connection during pairing. Background sync can retry sooner.
+  const pairing = op === "create" || (op === "load" && !currentCode());
   const response = await fetch("/api/progress", {
     method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit",
-    body: JSON.stringify({ proof, op, ...fields }), cache: "no-store", signal: AbortSignal.timeout(12000),
+    body: JSON.stringify({ proof, op, ...fields }), cache: "no-store",
+    signal: AbortSignal.timeout(pairing ? 25_000 : 12_000),
   }).catch(() => { throw Error(offline); });
   if (response.status === 404) throw new Missing(missing);
   if (response.status === 409) throw new Conflict("Another device just synced. Please retry.");

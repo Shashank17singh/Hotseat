@@ -53,15 +53,21 @@ test("standalone playgrounds handle errors, time limits, fresh state and small s
   await run.click();
   await expect(page.getByText("5 of 5 passed")).toBeVisible();
   await page.getByRole("link", { name: "SQL", exact: true }).click();
+  // Both modes share #code. Wait for the SQL editor before changing the draft.
+  const sql = page.getByRole("textbox", { name: /Solution.*SQLite/ });
   const query = page.getByRole("button", { name: "Run query" });
-  await page.locator("#code").fill("DELETE FROM staff;");
+  await sql.fill("DELETE FROM staff;");
   await query.click();
   await expect(page.getByText(/Use a SELECT query/)).toBeVisible();
-  await page.locator("#code").fill(staff);
+  await sql.fill(staff);
   await query.click();
   await expect(page.getByText("3 of 3 passed")).toBeVisible();
   await expect(page.getByRole("cell", { name: "Cloud" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole("link", { name: "JavaScript", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: /Solution.*JavaScript/ })).toHaveValue(pair);
+  await page.getByRole("link", { name: "SQL", exact: true }).click();
+  await expect(sql).toHaveValue(staff);
 });
 
 test("the remaining four exercises accept valid solutions", async ({ page }) => {
