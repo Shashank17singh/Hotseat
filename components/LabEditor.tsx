@@ -68,7 +68,7 @@ export function LabEditor({ task, source, onChange, inRoom = false, disabled = f
     {sql ? <details className="lab-example" open>
       <summary>Sample database</summary><pre>{sampleDb}</pre>
     </details> : <div className="lab-example">
-      <span>Example</span> <code>solve({(task.cases[0].input as unknown[]).map((v) => JSON.stringify(v)).join(", ")}) → {JSON.stringify(task.cases[0].expected)}</code>
+      <span>Example</span> <code>solve({(task.cases[0].input as unknown[]).map((v) => JSON.stringify(v)).join(", ")}) returns {JSON.stringify(task.cases[0].expected)}</code>
     </div>}
     <textarea id="code" className="input input--code" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
       disabled={running || disabled} maxLength={LIMITS.codeChars} value={source} placeholder={task.starter} onChange={(event) => change(event.target.value)} />

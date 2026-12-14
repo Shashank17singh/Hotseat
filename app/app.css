@@ -442,7 +442,7 @@ html:has(.summary-bar) { scroll-padding-bottom: 8rem; }
 .readiness .input { width: 100%; max-width: 100%; text-overflow: ellipsis; }
 .ready-numbers { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: var(--space-md); margin-block: var(--space-lg); }
 .ready-numbers dt { font-size: var(--text-sm); color: var(--color-muted); }
-.ready-numbers dd { font-size: var(--text-2xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ready-numbers dd { margin: 0; font-size: var(--text-2xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ready-numbers small { font-size: var(--text-sm); color: var(--color-muted); }
 .ready-focus { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-lg); padding: var(--space-lg); border-radius: 16px; background: var(--color-paper-2); overflow-wrap: anywhere; }
 .ready-focus h3 { font-size: var(--text-sm); font-weight: 500; color: var(--color-focus); }
@@ -458,3 +458,6 @@ html:has(.summary-bar) { scroll-padding-bottom: 8rem; }
   .ready-numbers { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .ready-focus { grid-template-columns: minmax(0,1fr); padding: var(--space-md); }
 }
+
+.ready-context { display: none; }
+@media (max-width: 640px) { .ready-context { display: block; margin-top: var(--space-xs); } }

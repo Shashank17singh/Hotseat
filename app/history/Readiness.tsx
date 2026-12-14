@@ -18,12 +18,13 @@ export function Readiness({ sessions, synced }: { sessions: Session[]; synced: S
   return <section className="section readiness" aria-labelledby="readiness-title">
     <div className="lab-heading">
       <h2 id="readiness-title">Interview readiness</h2>
-      <Link className="textlink" href="/practice">Practice lab ↗</Link>
+      <Link className="textlink" href="/practice">Open practice lab</Link>
     </div>
     <p className="section__note">Compare recent rounds with the same role, level, format, difficulty and scoring method.</p>
     <select aria-label="Readiness group" className="input" value={group.id} onChange={(e) => setSelected(e.target.value)}>
       {groups.map(({ id, config: c }) => <option key={id} value={id}>{c.role} · {labelOf(SENIORITIES, c.seniority)} · {c.placement ? "Placement" : labelOf(INTERVIEW_TYPES, c.type)} · {labelOf(DIFFICULTIES, c.difficulty)} · {c.selfReview ? "Self-rated" : "AI"}</option>)}
     </select>
+    <p className="field__help ready-context">{group.config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, group.config.type)} · {labelOf(DIFFICULTIES, group.config.difficulty)} · {group.config.selfReview ? "Self-rated" : "AI-scored"}</p>
     <dl className="ready-numbers">
       <div><dt>Latest</dt><dd>{latest}<small>/100</small></dd></div>
       <div><dt>Average · last {Math.min(5, count)}</dt><dd>{average}</dd></div>
