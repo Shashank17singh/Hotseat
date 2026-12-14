@@ -6,7 +6,7 @@ const score = z.number().min(0).max(100);
 const base = z.object({ id: z.string().min(1).max(80), date: z.number().int().nonnegative() });
 const interview = base.extend({
   kind: z.literal("interview"),
-  config: ConfigSchema.pick({ role: true, seniority: true, type: true, difficulty: true, selfReview: true }),
+  config: ConfigSchema.pick({ role: true, seniority: true, type: true, placement: true, difficulty: true, selfReview: true }),
   overall: score, skills: z.array(z.object({ label: z.string().max(100), score })).max(20),
 });
 const course = base.extend({
@@ -24,7 +24,7 @@ export function interviewSummary(session: Session): InterviewSummary | undefined
   const { role, seniority, type, difficulty, selfReview } = session.config;
   return {
     kind: "interview", id: session.id, date: session.createdAt, overall: session.report.overall,
-    config: { role, seniority, type, difficulty, selfReview: Boolean(selfReview) },
+    config: { role, seniority, type, difficulty, selfReview: Boolean(selfReview), placement: session.config.placement },
     skills: scorecard(session).flatMap(({ label, score }) =>
       score === undefined ? [] : [{ label: label.slice(0, 100), score }]),
   };

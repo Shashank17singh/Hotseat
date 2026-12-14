@@ -1,0 +1,43 @@
+import type { InterviewPlan, PlannedQuestion } from "./types";
+import { tasks, type Task } from "./lab";
+
+function coding(task: Task): PlannedQuestion {
+  const sql = task.language === "sql";
+  return {
+    id: "campus-" + task.id, competency: sql ? "SQL" : "Data structures and algorithms",
+    question: (sql ? "Write a SQL query. " : "Write a JavaScript function. ") + task.prompt,
+    answerFormat: "code", hint: task.hint,
+    signals: ["My code ran successfully.", "The output matched every provided case.",
+      sql ? "I checked missing data and ties." : "I checked edge cases.", sql ? "I can explain how rows are selected." : "I can explain time and space complexity."],
+  };
+}
+
+export function placementPlan(project: string, variant = 0): InterviewPlan {
+  const topic = project.trim() ? "your project " + project.trim().slice(0, 80) : "one project from your résumé";
+  const prompts = [
+    ["Project ownership", "Walk me through " + topic + ". What did you personally build and who used it?", "Describe one feature you owned from request to release.", "I named the user and their problem.", "I separated my own work from the team’s work."],
+    ["Architecture", "Trace one request through that project, from the user interface to the database and back.", "Use a single operation as your example.", "I named each component in order.", "I explained where data was validated."],
+    ["Debugging", "What was the hardest bug in that project? How did you prove your fix worked?", "Start with the symptom and end with a regression test.", "I identified the root cause.", "I described a repeatable test."],
+    ["Databases", "A table keeps growing and a search becomes slow. How would you decide whether an index would help?", "Think about query plans and write costs.", "I examined the query plan.", "I explained a cost of indexing."],
+    ["Object-oriented design", "How would you design a notification service that supports email today and text messages later?", "Separate a common interface from delivery details.", "I identified an interface.", "I explained how to add a new channel."],
+    ["Networking", "What happens between entering a website address and seeing the first page?", "Follow the domain lookup, connection and HTTP response.", "I explained DNS and connection setup.", "I described the request and response."],
+    ["Operating systems", "Compare a process with a thread. What can go wrong when two threads update the same value?", "Consider shared memory and a lost update.", "I distinguished memory ownership.", "I described coordination between threads."],
+    ["Cloud computing", "Traffic jumps during an exam registration window. How would you scale the application?", "Identify a bottleneck and a useful scaling metric.", "I connected demand to a scaling rule.", "I considered the database or another limit."],
+    ["Web APIs", "A client retries a registration request after a timeout. How would you prevent a duplicate registration?", "Think about a unique request identifier and a database constraint.", "I explained why retries happen.", "I described how duplicate writes are prevented."],
+    ["Deployment", "After a release, response times double. How would you investigate and decide whether to roll back?", "Compare current metrics with the last healthy version.", "I used evidence from logs or metrics.", "I stated a rollback condition."],
+    ["Teamwork", "Tell me about a technical disagreement with a teammate. How did you reach a decision?", "Describe the alternatives and the evidence you compared.", "I represented both viewpoints.", "I explained the outcome."],
+    ["Prioritisation", "Your team is behind schedule and a demo is tomorrow. What would you finish first?", "Choose a minimum useful scope and communicate the risks.", "I explained the trade-off.", "I said how I would update the team."],
+    ["Learning", "Tell me about a tool you had to learn quickly. How did you know you could use it correctly?", "Give one real task and how you checked the result.", "I described a concrete learning step.", "I explained how I verified the result."],
+  ];
+  const choose = (language: Task["language"]) => {
+    const options = tasks.filter((task) => task.language === language);
+    return coding(options[variant % options.length]);
+  };
+  return {
+    greeting: "Hi, I’m Maya. We’ll start with two coding exercises, then discuss your projects and technical decisions.",
+    questions: [choose("javascript"), choose("sql"), ...prompts.map(([competency, question, hint, first, second], i) => ({
+      id: "campus-" + (i + 3), competency, question, hint, answerFormat: "spoken" as const,
+      signals: [first, second, "I used a specific example.", "I explained my reasoning clearly."],
+    }))],
+  };
+}

@@ -52,3 +52,4 @@ next-env.d.ts
 /public/voice/v*/
 
 /supabase/.temp/
+/public/lab/

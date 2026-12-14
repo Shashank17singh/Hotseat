@@ -10,6 +10,7 @@ import { ProviderSettings } from "./ProviderSettings";
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [deviceOnly, setDeviceOnly] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletion, setDeletion] = useState<"idle" | "busy" | "done" | "failed">("idle");
   const [usage, setUsage] = useState<{ count: number; bytes: number } | null>();
@@ -41,10 +42,11 @@ export default function SettingsPage() {
     }
   }
 
-  async function wipe() {
+  async function wipe(localOnly = false) {
     setDeletion("busy");
     try {
-      await deleteEverything();
+      await deleteEverything(localOnly);
+      setDeviceOnly(localOnly);
       setSettings(DEFAULT_SETTINGS);
       setUsage({ count: 0, bytes: 0 });
       setClearClips("idle");
@@ -120,15 +122,16 @@ export default function SettingsPage() {
           <div className="btn-row" style={{ marginTop: "var(--space-md)" }}>
             {confirmDelete ? (
               <>
-                <span>Delete everything in this browser and any connected cloud copy? Other devices will keep their local records.</span>
+                <span>Delete everything removes local data and any connected cloud copy. Device only clears this browser and disconnects it. Save your sync code first to keep access to the cloud copy.</span>
                 <button type="button" className="btn btn--danger" disabled={deletion === "busy"} onClick={() => void wipe()}>Delete everything</button>
+                <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => void wipe(true)}>Delete on this device only</button>
                 <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => setConfirmDelete(false)}>Keep them</button>
               </>
             ) : (
               <button type="button" className="btn btn--danger" onClick={() => { setDeletion("idle"); setConfirmDelete(true); }}>Delete all my data</button>
             )}
           </div>
-          {deletion === "done" && <p className="field__help" role="status" style={{ marginTop: "var(--space-xs)" }}>All interviews, recordings and courses were deleted. Settings, saved API key and setup draft cleared.</p>}
+          {deletion === "done" && <p className="field__help" role="status" style={{ marginTop: "var(--space-xs)" }}>{deviceOnly ? "Local practice removed. Any cloud copy is unchanged." : "All interviews, recordings and courses were deleted."} Settings, saved API key and setup draft cleared.</p>}
           {deletion === "failed" && <p className="notice" role="alert">Some data could not be deleted. Check your connection and browser storage permissions, then try again.</p>}
         </section>
       </main>

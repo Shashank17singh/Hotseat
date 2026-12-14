@@ -33,6 +33,7 @@ export const ConfigSchema = z.object({
   companyContext: text(500).optional(),
   focusSkill: text(60).min(2).optional(),
   selfReview: z.boolean().optional(),
+  placement: z.boolean().optional(),
   jobDescription: text(LIMITS.jobDescriptionChars).optional(),
 });
 export type InterviewConfig = z.infer<typeof ConfigSchema>;

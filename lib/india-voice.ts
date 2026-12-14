@@ -7,6 +7,7 @@ type Pending = { finish: (clip?: Clip) => void; timer: number };
 const listeners = new Set<Listener>();
 const requests = new Map<number, Pending>();
 let worker: Worker | undefined;
+let primed: { text: string; rate: number; clip: Promise<Clip | undefined> } | undefined;
 let loading: Promise<boolean> | undefined;
 let completeLoad: ((ready: boolean) => void) | undefined;
 let progress = 0;
@@ -25,6 +26,7 @@ function release(failed: boolean) {
   window.clearTimeout(idleTimer);
   worker?.terminate();
   worker = undefined;
+  primed = undefined;
   completeLoad?.(false);
   completeLoad = undefined;
   loading = undefined;
@@ -142,25 +144,41 @@ function numberName(raw: string): string {
   return numberName(String(Math.floor(n / base))) + unit + (n % base ? " " + numberName(String(n % base)) : "");
 }
 
-// This English model accepts letters and punctuation. Keep the original question for subtitles.
+// Speak code in the order it appears. Keep the original text for subtitles.
+const operators: Record<string, string> = {
+  "===": "strictly equals", "!==": "strictly not equal to", "==": "double equals",
+  "!=": "not equal to", "<=": "less than or equal to", ">=": "greater than or equal to",
+  "<": "less than", ">": "greater than", "=": "equals", "++": "plus plus", "--": "minus minus",
+  "&&": "logical and", "||": "logical or", "=>": "arrow", "+": "plus", "*": "star",
+};
 export function voiceChunks(sentence: string) {
-  const text = sentence.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  const text = sentence.replace(/\bO\(n²\)/gi, "big O of n squared").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/\bC\+\+/gi, "C plus plus").replace(/\bC#/gi, "C sharp")
+    .replace(/\bCOUNT\s*\(\s*\*\s*\)/gi, "count star")
+    .replace(/===|!==|==|!=|<=|>=|\+\+|--|&&|\|\||=>|[<>=+*]/g, (op) => " " + operators[op] + " ")
     .replace(/&/g, " and ").replace(/%/g, " percent ").replace(/₹/g, " rupees ")
     .replace(/(\d),(?=\d)/g, "$1").replace(/(\d)\.(?=\d)/g, "$1 point ")
     .replace(/\d+/g, (n) => " " + numberName(n) + " ")
     .replace(/\b[A-Z]{2,5}\b/g, (word) => /^(STAR|REST|NASA|JSON)$/.test(word) ? word : [...word].join(" "))
-    .replace(/[^a-zA-Z .,?!'"():;’“”–—-]/g, " ").replace(/\s+/g, " ").trim();
+    .replace(/[^a-zA-Z .,?!'"():;’“”–—-]/g, " ").replace(/\s+/g, " ").replace(/ +([.,?!])/g, "$1").trim();
   const chunks: string[] = [];
   let rest = text;
   while (rest.length > 100) {
-    const boundary = rest.lastIndexOf(" ", 100);
-    const end = boundary > 45 ? boundary : 100;
+    const clause = rest.slice(0, 101).search(/[,;:!?] (?=[^,;:!?]*$)/);
+    const boundary = clause >= 44 ? clause + 1 : rest.lastIndexOf(" ", 100);
+    const end = boundary > 0 ? boundary : 100;
     chunks.push(rest.slice(0, end));
     rest = rest.slice(end).trimStart();
   }
   if (rest) chunks.push(rest);
   return chunks.filter((chunk) => /[a-z]/i.test(chunk));
+}
+
+// Generate just the first phrase while the candidate is in the lobby.
+export function primeGreeting(sentence: string, rate: number) {
+  const [text] = voiceChunks(sentence);
+  if (!text || progress !== 100 || (primed?.text === text && primed.rate === rate)) return;
+  primed = { text, rate, clip: render(text, rate) };
 }
 
 function play(audio: AudioContext, clip: Clip, signal: AbortSignal) {
@@ -193,7 +211,9 @@ export async function speakIndian(
   if (!audio || !await prepareVoice() || signal.aborted) return 0;
   const chunks = sentences.flatMap((sentence, index) => voiceChunks(sentence).map((text) => ({ text, index })));
   if (!chunks.length) return 0;
-  let upcoming = render(chunks[0].text, rate);
+  let upcoming = primed?.text === chunks[0].text && primed.rate === rate
+    ? primed.clip : render(chunks[0].text, rate);
+  primed = undefined;
   for (let i = 0; i < chunks.length; i++) {
     const clip = await upcoming;
     const { index } = chunks[i];

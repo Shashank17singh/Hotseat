@@ -55,6 +55,7 @@ export default function Home() {
               ))}
             </fieldset>
             <button type="submit" className="btn btn--primary btn--large">Take the seat</button>
+            <Link className="lab-link" href="/practice">Placement interview and coding practice <span aria-hidden="true">↗</span></Link>
           </form>
         </section>
 

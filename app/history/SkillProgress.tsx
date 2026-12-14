@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { HeatCurve } from "@/components/HeatCurve";
 import { SkillPractice } from "@/components/SkillPractice";
-import { DIFFICULTIES, labelOf, SENIORITIES } from "@/lib/catalog";
+import { DIFFICULTIES, INTERVIEW_TYPES, labelOf, SENIORITIES } from "@/lib/catalog";
 import { comparableAnswers, skillProgress } from "@/lib/progress";
 import type { Session } from "@/lib/types";
 
@@ -76,13 +76,13 @@ export function SkillProgress({ sessions }: { sessions: Session[] }) {
   return (
     <section className="section" aria-labelledby="skill-progress-head">
       <h2 id="skill-progress-head">Progress by skill</h2>
-      <p className="section__note">Compare the same role, level and difficulty. Skills appear in order of lowest recent score first.</p>
+      <p className="section__note">Compare the same role, format, level and difficulty. Skills appear in order of lowest recent score first.</p>
       <div className="grid-2">
         <div className="field">
           <label className="field__label" htmlFor="progress-group">Interview group</label>
           <select id="progress-group" className="input" value={group.key} onChange={(event) => { setGroupKey(event.target.value); setSkillKey(""); }}>
             {groups.map(({ key, config }) => (
-              <option key={key} value={key}>{config.role}, {labelOf(SENIORITIES, config.seniority)}, {labelOf(DIFFICULTIES, config.difficulty)} · {config.selfReview ? "Self-rated" : "AI"}</option>
+              <option key={key} value={key}>{config.role}, {labelOf(SENIORITIES, config.seniority)}, {labelOf(DIFFICULTIES, config.difficulty)} · {config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)} · {config.selfReview ? "Self-rated" : "AI"}</option>
             ))}
           </select>
         </div>

@@ -4,8 +4,10 @@ import { recentSummaries, summariesSchema, type Summary } from "./summaries";
 
 const DEVICE = "hotseat.sync.v1";
 const ISSUE = "hotseat.sync.issue";
+const RETRY = "hotseat.retry.";
+export const syncChanged = "hotseat-sync-changed";
 const encoder = new TextEncoder();
-const missing = "This code has no saved progress. Check the code or disconnect this browser.";
+const missing = "This code has no saved progress. Check the code or connect a new one.";
 const offline = "Could not sync. Your local practice is still available. Try again when connected.";
 
 function encode(bytes: Uint8Array) {
@@ -34,6 +36,8 @@ export function lastSyncIssue() {
 export function disconnect() {
   localStorage.removeItem(DEVICE);
   localStorage.removeItem(ISSUE);
+  for (const key of Object.keys(localStorage)) if (key.startsWith(RETRY)) localStorage.removeItem(key);
+  window.dispatchEvent(new Event(syncChanged));
 }
 
 async function credentials(code: string) {
@@ -62,13 +66,14 @@ async function seal(key: CryptoKey, rows: Summary[]) {
 }
 
 class Conflict extends Error {}
+class Missing extends Error {}
 
 async function send(proof: string, op: string, fields?: { ciphertext: string; version?: string }) {
   const response = await fetch("/api/progress", {
     method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit",
     body: JSON.stringify({ proof, op, ...fields }), cache: "no-store", signal: AbortSignal.timeout(12000),
   }).catch(() => { throw Error(offline); });
-  if (response.status === 404) throw Error(missing);
+  if (response.status === 404) throw new Missing(missing);
   if (response.status === 409) throw new Conflict("Another device just synced. Please retry.");
   if (response.status === 429) throw Error("Too many sync requests. Try again later.");
   if (!response.ok) throw Error(offline);
@@ -77,7 +82,14 @@ async function send(proof: string, op: string, fields?: { ciphertext: string; ve
 
 async function read(code: string) {
   const { proof, key } = await credentials(code);
-  const { ciphertext, version } = await send(proof, "load");
+  const { ciphertext, version } = await send(proof, "load").catch((error) => {
+    if (error instanceof Missing && currentCode() === code) {
+      disconnect();
+      localStorage.setItem(ISSUE, "The synced copy was deleted. This browser is disconnected. Local practice is still available.");
+      window.dispatchEvent(new Event(syncChanged));
+    }
+    throw error;
+  });
   try {
     const packet = decode(ciphertext);
     const bytes = await crypto.subtle.decrypt({ name: "AES-GCM", iv: packet.slice(0, 12) }, key, packet.slice(12));
@@ -117,17 +129,20 @@ export async function syncedProgress(): Promise<Summary[]> {
   if (!code) return [];
   await queue;
   const { rows } = await read(code);
-  return currentCode() === code ? rows : [];
+  return currentCode() === code ? rows.filter((row) => {
+    const action = localStorage.getItem(RETRY + row.id);
+    return !action || JSON.parse(action).action !== "delete";
+  }) : [];
 }
 
-export function updateProgress(updates: Summary[], remove?: string) {
+export function updateProgress(updates: Summary[], removals: string[] = []) {
   const code = currentCode();
   if (!code) return Promise.resolve();
   return ordered(async () => {
     for (let attempt = 0; attempt < 3; attempt++) {
       if (currentCode() !== code) return;
       const { key, proof, rows, version } = await read(code);
-      const ciphertext = await seal(key, [...rows.filter((row) => row.id !== remove), ...updates]);
+      const ciphertext = await seal(key, [...rows.filter((row) => !removals.includes(row.id)), ...updates]);
       if (currentCode() !== code) return;
       try {
         await send(proof, "replace", { version, ciphertext });
@@ -139,12 +154,49 @@ export function updateProgress(updates: Summary[], remove?: string) {
   });
 }
 
-// Saving locally must not depend on a network request. An offline device can
-// manually republish its summaries in Settings. Deletions are retried explicitly.
-export function publish(summary: Summary) {
-  void updateProgress([summary]).catch(() => {
-    try { if (currentCode()) localStorage.setItem(ISSUE, offline); } catch { /* local-only */ }
-  });
+// Store only record IDs and actions. Rebuild summaries from IndexedDB on
+// retry, and drop pending actions when this device leaves the sync group.
+type PendingAction = Summary["kind"] | "delete";
+export function scheduleSync(id: string, action: PendingAction) {
+  if (!currentCode()) return;
+  try {
+    localStorage.setItem(RETRY + id, JSON.stringify({ action, revision: crypto.randomUUID() }));
+    window.dispatchEvent(new Event("hotseat-resync"));
+  } catch {
+    try { localStorage.setItem(ISSUE, offline); } catch { /* Local-only mode. */ }
+  }
+}
+
+export async function flushProgress(lookup: (id: string, action: PendingAction) => Promise<Summary | undefined>) {
+  const code = currentCode();
+  if (!code) return true;
+  const entries = Object.keys(localStorage).filter((key) => key.startsWith(RETRY))
+    .map((key) => ({ key, value: localStorage.getItem(key), id: key.slice(RETRY.length) }));
+  if (!entries.length) return true;
+  try {
+    const updates: Summary[] = [];
+    const removals: string[] = [];
+    for (const { id, value } of entries) {
+      if (!value) continue;
+      const { action } = JSON.parse(value);
+      if (action === "delete") removals.push(id);
+      else {
+        const row = await lookup(id, action);
+        if (row) updates.push(row);
+      }
+    }
+    if (currentCode() !== code) return true;
+    await updateProgress(updates, removals);
+    if (currentCode() !== code) return true;
+    for (const { key, value } of entries) {
+      if (localStorage.getItem(key) === value) localStorage.removeItem(key);
+    }
+    localStorage.removeItem(ISSUE);
+    return true;
+  } catch {
+    if (currentCode() === code) localStorage.setItem(ISSUE, "Changes are saved locally. Hotseat will retry sync automatically.");
+    return false;
+  }
 }
 
 export async function syncDevice(rows: Summary[]) {
