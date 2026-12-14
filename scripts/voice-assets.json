@@ -1,0 +1,114 @@
+{
+  "LICENSE.txt": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/LICENSE",
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+  },
+  "engine.mjs": {
+    "url": "https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo/resolve/dcdf741ae787846167245e7b6e78cc39735f689f/engine.mjs",
+    "sha256": "a1edcbfc67c3e74b4d479fee05b0167369a91f105833a5d8867ef14c3a55038a"
+  },
+  "espeak_g2p.mjs": {
+    "url": "https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo/resolve/dcdf741ae787846167245e7b6e78cc39735f689f/espeak_g2p.mjs",
+    "sha256": "295da3b36de81df971c456b0523117b7d0ef31710a5f2b4660759f40ceeeebca"
+  },
+  "mithi_en.zip": {
+    "url": "https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo/resolve/dcdf741ae787846167245e7b6e78cc39735f689f/mithi_en.zip",
+    "sha256": "a3d205b89d8ab5abaace1767b0c3fcd62ac2c031fe215f138e635c90c80f0cc9"
+  },
+  "mithi_py.zip": {
+    "url": "https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo/resolve/dcdf741ae787846167245e7b6e78cc39735f689f/mithi_py.zip",
+    "sha256": "31372ac7e714a9acc65cc2401cef6da96f0e8f8e78371bb41637c65e4479ef1b"
+  },
+  "onnx/bert.onnx.gz": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/bert.onnx.gz",
+    "sha256": "163c4b569cfa1c28bcd04a6a1f97a03906292c2f1d7781936b4b9334f7d9f35c"
+  },
+  "onnx/decoder.onnx.gz": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/decoder.onnx.gz",
+    "sha256": "d6639c04b9a9c960d5b8af1158987bf3899d08ab99614b65ec7db81496e8d7b8"
+  },
+  "onnx/depth.bin.gz": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/depth.bin.gz",
+    "sha256": "64553d52166a79379f9f09f34f6536277bef0bbe9cf72607f7c699ce92a19a66"
+  },
+  "onnx/depth.json": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/depth.json",
+    "sha256": "c60daf21acbe9c3ba2f6fa6288d1aa763eaf82354e6dcec79a4a0f21afbee4ca"
+  },
+  "onnx/mithi.json": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/mithi.json",
+    "sha256": "912c4e690a6c85e68ac2ccc934e282e7162a373ee765707f6618cd39dd76f276"
+  },
+  "onnx/old2new.npy.gz": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/old2new.npy.gz",
+    "sha256": "6f4f5b925eecd742de74571f608ff9a3390c89cae0af30aa378190b04d317855"
+  },
+  "onnx/reader.onnx.gz": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/reader.onnx.gz",
+    "sha256": "27d8b298d8cf781d1b408bcd92a124819d41b07be5d1b1aed7a730b8a022035a"
+  },
+  "onnx/spiece.model.gz": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/spiece.model.gz",
+    "sha256": "9c56eb78e7e3e7a1a6e9158b201538adc01b8805ed8441b1abfe2943daa95081"
+  },
+  "onnx/voices.json": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/voices.json",
+    "sha256": "9511b76a336483848a0ea1964c8d02610f685805b3b0edf27eac398690812c08"
+  },
+  "onnx/writer_kv.onnx.gz": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/writer_kv.onnx.gz",
+    "sha256": "224023d18da48907ab1198b827798de31d442da1a8e1d05db78c012a0fe6cb8f"
+  },
+  "onnx/writer_mem.onnx.gz": {
+    "url": "https://huggingface.co/Oomni/mithi-v1-edge/resolve/7daa03162a35644293950c8db367d9690e9552ee/onnx/writer_mem.onnx.gz",
+    "sha256": "f293561b49c6fac73cdf08e83397fc4d6b00a8a05b1d84104a7dac00f8c5416d"
+  },
+  "py/pyodide-lock.json": {
+    "url": "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide-lock.json",
+    "sha256": "cd50b49de944c579045e122fe8628b31f9ce446379f032f36c05e273d38766e0"
+  },
+  "py/pyodide.asm.js": {
+    "url": "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.asm.js",
+    "sha256": "919560652ed3dad3707cb3a394785da1e046fb13dc0defa162058ff230cb7eed"
+  },
+  "py/pyodide.asm.wasm": {
+    "url": "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.asm.wasm",
+    "sha256": "b7e66a19427a55010ac3367c1b6c64b893f9826f783412945fdf0c3337f3bc94"
+  },
+  "py/pyodide.mjs": {
+    "url": "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.mjs",
+    "sha256": "7f24c6655a79eacf0061d3d4e6a60dc0b1938812d15c52d7ff8b37d9e0689e51"
+  },
+  "py/python_stdlib.zip": {
+    "url": "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/python_stdlib.zip",
+    "sha256": "72894522b791858b9d613ac786b951d8b5094035dcf376313ea24a466810f336"
+  },
+  "py/regex-2024.4.16-cp312-cp312-pyodide_2024_0_wasm32.whl": {
+    "url": "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/regex-2024.4.16-cp312-cp312-pyodide_2024_0_wasm32.whl",
+    "sha256": "a7fc7d2a10de187ae4309b5280d372b24824ff64d43712dd1372a47e7113cfed"
+  },
+  "vendor/espeak/COPYING": {
+    "url": "https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo/resolve/dcdf741ae787846167245e7b6e78cc39735f689f/vendor/espeak/COPYING",
+    "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+  },
+  "vendor/espeak/espeak-ng.data": {
+    "url": "https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo/resolve/dcdf741ae787846167245e7b6e78cc39735f689f/vendor/espeak/espeak-ng.data",
+    "sha256": "ad1736596d8a9ca81bfbb3dc67b7132a284d6f86cfcef5a86c9a47463441c513"
+  },
+  "vendor/espeak/espeak-ng.js": {
+    "url": "https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo/resolve/dcdf741ae787846167245e7b6e78cc39735f689f/vendor/espeak/espeak-ng.js",
+    "sha256": "c5ee6ad2caa4d5b7510698a657abd8ff389ef8488ec584daded4527649f4daf6"
+  },
+  "vendor/ort/ort-wasm-simd-threaded.mjs": {
+    "url": "https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo/resolve/dcdf741ae787846167245e7b6e78cc39735f689f/vendor/ort/ort-wasm-simd-threaded.mjs",
+    "sha256": "745eb7c0ce6f18a6aa521971b2877babc7ffb27eecb58ab3bc6e5ef4692672e8"
+  },
+  "vendor/ort/ort-wasm-simd-threaded.wasm": {
+    "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort-wasm-simd-threaded.wasm",
+    "sha256": "207d02be4591c156b0a98f024f3d58005b5b04c92274d759fb390338c63559ea"
+  },
+  "vendor/ort/ort.wasm.min.mjs": {
+    "url": "https://huggingface.co/spaces/Oomni/mithi-v1-edge-demo/resolve/dcdf741ae787846167245e7b6e78cc39735f689f/vendor/ort/ort.wasm.min.mjs",
+    "sha256": "f53ed4792e758e7232f779d479eb8931b97ff3ab2e3b9a33ee00d1251ffdaad6"
+  }
+}

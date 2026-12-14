@@ -27,6 +27,7 @@ export function LearnHome() {
   const [missing, setMissing] = useState(false);
   const [building, setBuilding] = useState(false);
   const [error, setError] = useState<unknown>();
+  const [removeFailed, setRemoveFailed] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
 
   useEffect(() => {
@@ -64,7 +65,8 @@ export function LearnHome() {
   }
 
   async function remove(id: string) {
-    await deleteCourse(id);
+    setRemoveFailed(false);
+    try { await deleteCourse(id); } catch { setRemoveFailed(true); return; }
     setConfirming(null);
     setCourses((list) => list.filter((course) => course.id !== id));
   }
@@ -74,6 +76,7 @@ export function LearnHome() {
       {courses.length > 0 && (
         <section className="section" aria-labelledby="courses-head">
           <h2 id="courses-head">Your courses</h2>
+          {removeFailed && <p role="alert">Could not delete this course. Check sync and browser storage, then retry.</p>}
           <ul className="path">
             {courses.map((course) => {
               const stats = courseStats(course, now);

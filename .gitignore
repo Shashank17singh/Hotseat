@@ -49,4 +49,6 @@ next-env.d.ts
 /.hallmark
 
 # Generated at build time from the pinned voice release
-/public/voice/v1/
+/public/voice/v*/
+
+/supabase/.temp/

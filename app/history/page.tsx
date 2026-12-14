@@ -8,6 +8,8 @@ import { DIFFICULTIES, difficultyOf, labelOf, INTERVIEW_TYPES } from "@/lib/cata
 import { heatStep } from "@/lib/score";
 import { deleteSession, listSessions } from "@/lib/storage";
 import type { Session } from "@/lib/types";
+import { currentCode, lastSyncIssue, syncedProgress } from "@/lib/sync";
+import type { Summary } from "@/lib/summaries";
 import { SkillProgress } from "./SkillProgress";
 
 const shortDate = (time: number) => new Date(time).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -15,19 +17,39 @@ const shortDate = (time: number) => new Date(time).toLocaleDateString(undefined,
 export default function HistoryPage() {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [synced, setSynced] = useState<Summary[] | null>(null);
+  const [issue, setIssue] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
 
   useEffect(() => {
     listSessions().then(setSessions, () => setFailed(true));
+    let active = true;
+    if (currentCode()) syncedProgress().then((rows) => {
+      if (active) {
+        setSynced(rows);
+        setIssue(lastSyncIssue() ?? "");
+      }
+    }, (error) => { if (active) setIssue(error.message); });
+    return () => { active = false; };
   }, []);
 
   async function remove(session: Session) {
-    await deleteSession(session);
+    try { await deleteSession(session); }
+    catch { setIssue("Could not delete this interview. Check sync and browser storage, then retry."); return; }
+    setSynced((rows) => rows?.filter((s) => s.id !== session.id) ?? null);
+    setIssue("");
     setConfirming(null);
     setSessions((list) => list?.filter((s) => s.id !== session.id) ?? null);
   }
 
-  const scored = (sessions ?? []).filter((s) => s.report && !s.config.selfReview).reverse();
+  const localIds = new Set(sessions?.map((s) => s.id));
+  const extras = (synced ?? []).filter((s) => !localIds.has(s.id));
+  const scored = [
+    ...(sessions ?? []).flatMap((s) => s.report && !s.config.selfReview
+      ? [{ createdAt: s.createdAt, config: s.config, score: s.report.overall }] : []),
+    ...extras.flatMap((s) => s.kind === "interview" && !s.config.selfReview
+      ? [{ createdAt: s.date, config: s.config, score: s.overall }] : []),
+  ].sort((a, b) => a.createdAt - b.createdAt);
 
   return (
     <>
@@ -36,13 +58,14 @@ export default function HistoryPage() {
         <div className="page__head">
           <div>
             <h1>History</h1>
-            <p className="page__sub">Kept in this browser only.</p>
+            <p className="page__sub">{synced ? "Progress sync is on. Full reports stay on the original device." : "Full reports are kept in this browser."}</p>
           </div>
         </div>
 
         {failed && <div className="notice" role="alert">Your history could not be opened. Private browsing can block local storage.</div>}
         {!failed && sessions === null && <div className="skeleton" role="status" aria-label="Loading history" />}
-        {sessions?.length === 0 && (
+        {issue && <p role="alert" className="notice">{issue} <Link href="/settings">Check settings</Link></p>}
+        {sessions?.length === 0 && !extras.length && (
           <div className="empty">
             <h2>No interviews yet</h2>
             <p>Finish one and its score and report will appear here.</p>
@@ -55,12 +78,26 @@ export default function HistoryPage() {
             <h2 id="trend-head">AI scores over time</h2>
             <p className="section__note">The table below holds the same scores. Compare interviews at the same difficulty for a fair read.</p>
             <HeatCurve
-              caption={`Overall scores over time: ${scored.map((s) => `${shortDate(s.createdAt)} ${s.report?.overall}`).join(", ")}`}
-              points={scored.map((s) => ({ label: shortDate(s.createdAt), score: s.report?.overall ?? 0, detail: `${s.config.role}, ${labelOf(DIFFICULTIES, s.config.difficulty)}` }))}
+              caption={`Overall scores over time: ${scored.map((s) => `${shortDate(s.createdAt)} ${s.score}`).join(", ")}`}
+              points={scored.map((s) => ({ label: shortDate(s.createdAt), score: s.score, detail: `${s.config.role}, ${labelOf(DIFFICULTIES, s.config.difficulty)}` }))}
             />
           </section>
         )}
 
+        {!!extras.length && sessions && (
+          <section className="section" aria-labelledby="synced-head">
+            <h2 id="synced-head">Synced progress</h2>
+            <p className="section__note">Interview summaries from other devices and progress across your courses.</p>
+            <ul className="list">
+              {extras.map((item) => <li key={item.id}>
+                {shortDate(item.date)} · {item.kind === "course" ?
+                  <><strong>{item.title}</strong> · {item.ready} of {item.total} skills ready</> :
+                  <><strong>{item.config.role}</strong> · {labelOf(DIFFICULTIES, item.config.difficulty)} · {item.overall}/100{item.config.selfReview && " · Self-rated"}
+                    <p className="field__help">{item.skills.map((skill) => skill.label + " " + skill.score + "/100").join(" · ")}</p></>}
+              </li>)}
+            </ul>
+          </section>
+        )}
         {sessions && <SkillProgress sessions={sessions} />}
 
         {sessions && sessions.length > 0 && (

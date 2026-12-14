@@ -124,7 +124,7 @@ export default function Home() {
               <tr><th scope="row">A browser</th><td>Chrome or Edge add live captions.</td></tr>
               <tr><th scope="row">A microphone</th><td>Recommended, or type your answers.</td></tr>
               <tr><th scope="row">A camera</th><td>Optional. Video is never uploaded.</td></tr>
-              <tr><th scope="row">An account</th><td>None. History stays on this device.</td></tr>
+              <tr><th scope="row">An account</th><td>None. Sync progress across devices if you choose.</td></tr>
             </tbody>
           </table>
         </section>

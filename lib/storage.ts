@@ -1,6 +1,8 @@
 "use client";
 
 import { clear, createStore, del, entries, get, set } from "idb-keyval";
+import { currentCode, eraseCloud, publish, updateProgress } from "./sync";
+import { interviewSummary, courseSummary, recentSummaries } from "./summaries";
 import { clearVoice } from "./india-voice";
 import { applyInterview } from "./learn";
 import { isAIProvider, type PersonalKey } from "./ai-access";
@@ -129,7 +131,12 @@ export async function pastInterviewContext(role: string, selfReview = false) {
   }
 }
 
-export const saveSession = (session: Session) => set(session.id, session, sessions);
+export async function saveSession(session: Session) {
+  await set(session.id, session, sessions);
+  if (!currentCode()) return;
+  const summary = interviewSummary(session);
+  if (summary) publish(summary);
+}
 export const loadSession = (id: string) => get<Session>(id, sessions);
 
 export async function listSessions() {
@@ -153,6 +160,7 @@ export async function recordingUsage() {
 export const clearRecordings = () => clear(clips);
 
 export async function deleteSession(session: Session) {
+  if (session.report) await updateProgress([], session.id);
   await del(session.id, sessions);
   const turns = [...session.turns];
   if (session.conversation) {
@@ -164,9 +172,23 @@ export async function deleteSession(session: Session) {
   await Promise.all(turns.map((turn) => del(clipKey(session.id, turn.id), clips)));
 }
 
-export const saveCourse = (course: Course) => set(course.id, course, courses);
+export async function saveCourse(course: Course) {
+  await set(course.id, course, courses);
+  if (currentCode()) publish(courseSummary(course));
+}
 export const loadCourse = (id: string) => get<Course>(id, courses);
-export const deleteCourse = (id: string) => del(id, courses);
+export async function deleteCourse(id: string) {
+  await updateProgress([], id);
+  await del(id, courses);
+}
+
+export async function deviceSummaries() {
+  const [interviews, lessons] = await Promise.all([listSessions(), listCourses()]);
+  return recentSummaries([
+    ...interviews.flatMap((session) => interviewSummary(session) ?? []),
+    ...lessons.map(courseSummary),
+  ]);
+}
 
 export async function listCourses() {
   const all = await entries<string, Course>(courses);
@@ -189,6 +211,8 @@ export async function feedCourse(session: Session) {
 }
 
 export async function deleteEverything() {
+  // Preserve the access code if the server is unreachable so deletion can be retried.
+  await eraseCloud();
   const results = await Promise.allSettled([
     clear(sessions), clear(clips), clear(courses), clearVoice(),
     Promise.resolve().then(() => {
