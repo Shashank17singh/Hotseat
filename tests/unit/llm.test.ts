@@ -58,6 +58,26 @@ it.each(["groq", "gemini"])("raises shallow %s questions in one call while retai
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+it.each(["easy", "medium", "hard", "bar_raiser"])("keeps repeated AI prompts distinct on %s in one request per round", async difficulty => {
+  const focusSkill = "Query planning";
+  fetchMock.mockImplementation(async () => completion(JSON.stringify({
+    greeting: "Welcome to your interview.",
+    questions: Array.from({ length: 20 }, (_, i) => ({ ...question(i + 1), competency: focusSkill, question: "What is indexing?" })),
+  })));
+  let avoid: string[] = [];
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const result = await plan(new Request("http://test/api/plan", {
+      method: "POST", headers: { "x-groq-key": "personal" },
+      body: JSON.stringify({ config: { ...config, difficulty, focusSkill, questionCount: 20 }, avoid }),
+    }));
+    expect(result.status).toBe(200);
+    const { questions } = await result.json();
+    avoid = questions.map((q: { question: string }) => q.question);
+    expect(new Set(avoid).size).toBe(20);
+    expect(fetchMock).toHaveBeenCalledTimes(attempt);
+  }
+});
+
 describe("connection test", () => {
   const probe = (headers: Record<string, string>) => connect(new Request("http://test/api/connection", {
     method: "POST", headers, body: "untrusted content",

@@ -18,18 +18,18 @@ export function introduction(config: InterviewConfig) {
 
 // Use only predefined topics in spoken callbacks. Never replay arbitrary introduction text.
 const callbacks: [RegExp, string][] = [
-  [/\bdashboards?\b/i, "You mentioned dashboards. Could you walk me through a specific problem you worked on?"],
-  [/\b(?:reports?|reporting|analytics)\b/i, "You mentioned reporting. Walk me through an example where your analysis changed a decision."],
-  [/\b(?:api|apis|backend|microservices?)\b/i, "You mentioned backend work. Walk me through a design decision you owned and what it changed for users."],
-  [/\b(?:react|frontend|front end|interfaces?)\b/i, "You mentioned interface work. What did you change after seeing someone use the product?"],
-  [/\b(?:pipelines?|etl)\b/i, "You mentioned pipelines. Tell me about a reliability issue and the part you played in resolving it."],
-  [/\b(?:machine learning|models?|predictions?)\b/i, "You mentioned modelling. Tell me about a time you had to decide whether a result was good enough to use."],
-  [/\b(?:product launches|launched|rollout)\b/i, "You mentioned a launch. Which decision were you personally responsible for before it went live?"],
-  [/\b(?:sales|selling|renewals?)\b/i, "You mentioned sales. Walk me through a customer conversation that changed your approach."],
-  [/\b(?:campaigns?|marketing)\b/i, "You mentioned marketing. Which campaign decision had the biggest effect, and how did you know?"],
-  [/\b(?:mentoring|mentored|coaching)\b/i, "You mentioned mentoring. What did you do that helped someone take on more responsibility?"],
-  [/\b(?:internship|intern)\b/i, "You mentioned an internship. Which part of the work did you take from start to finish?"],
-  [/\b(?:team lead|led a team|managed a team)\b/i, "You mentioned leading a team. Tell me about a decision you made that others initially disagreed with."],
+  [/\bdashboards?\b/i, "You mentioned dashboards."],
+  [/\b(?:reports?|reporting|analytics)\b/i, "You mentioned reporting."],
+  [/\b(?:api|apis|backend|microservices?)\b/i, "You mentioned backend work."],
+  [/\b(?:react|frontend|front end|interfaces?)\b/i, "You mentioned interface work."],
+  [/\b(?:pipelines?|etl)\b/i, "You mentioned pipelines."],
+  [/\b(?:machine learning|models?|predictions?)\b/i, "You mentioned modelling."],
+  [/\b(?:product launches|launched|rollout)\b/i, "You mentioned a launch."],
+  [/\b(?:sales|selling|renewals?)\b/i, "You mentioned sales."],
+  [/\b(?:campaigns?|marketing)\b/i, "You mentioned marketing."],
+  [/\b(?:mentoring|mentored|coaching)\b/i, "You mentioned mentoring."],
+  [/\b(?:internship|intern)\b/i, "You mentioned an internship."],
+  [/\b(?:team lead|led a team|managed a team)\b/i, "You mentioned leading a team."],
 ];
 
 export function openingCallback(text: string) {

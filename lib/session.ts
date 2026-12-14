@@ -1,5 +1,5 @@
 import { difficultyOf } from "./catalog";
-import { advanced, tooBasic } from "./difficulty";
+import { advanced, questionKey, tooBasic } from "./difficulty";
 import { clarificationOptions, practiceScenario } from "./practice";
 import { closingReply, conversationTurn, introduction, openingCallback, QUESTION_LIMIT, wantsToFinish } from "./conversation";
 import { LIMITS } from "./types";
@@ -182,19 +182,9 @@ function completeConversationTurn(state: RoomState, turn?: Turn): RoomState {
   const base = { ...state, ...clearDraft(), error: undefined };
   const updated = { ...session, updatedAt: Date.now(), answerDraft: undefined };
   if (pending.questionId === "intro") {
-    const { plan, config } = session;
-    const callback = turn && config.selfReview && config.questionCount >= 10 && !config.focusSkill
-      ? openingCallback(turn.answer) : undefined;
-    const tailored = callback ? {
-      ...plan, questions: plan.questions.map((q, i) => {
-        if (i !== 0) return q;
-        const preserve = advanced(config) || config.seniority === "senior" || config.seniority === "lead";
-        return { ...q, question: preserve ? callback.split(". ")[0] + ". " + q.question : callback };
-      }),
-    } : plan;
     return reduce({
       ...base, phase: "ready",
-      session: { ...updated, plan: tailored, conversation: { ...conversation, pending: undefined, intro: turn } },
+      session: { ...updated, conversation: { ...conversation, pending: undefined, intro: turn } },
     }, { type: "begin" });
   }
   if (!turn || wantsToFinish(turn.answer)) {
@@ -233,7 +223,11 @@ export function reduce(state: RoomState, action: RoomAction): RoomState {
       if (last && !isResolved(last)) {
         return { ...state, phase: "asking", spoken: last.prompt, hintShown: session.turns.some((t) => t.questionId === last.questionId && t.hintUsed), error: undefined };
       }
-      const turn = makeTurn(session, question, "main", question.question);
+      // Keep the planned text stable for repeat detection. Only the spoken turn needs the callback.
+      const intro = session.conversation?.intro;
+      const callback = intro && !session.turns.length && session.config.selfReview && session.config.questionCount >= 10 && !session.config.focusSkill
+        ? openingCallback(intro.answer) : undefined;
+      const turn = makeTurn(session, question, "main", callback ? callback + " " + question.question : question.question);
       let opening = session.plan.greeting;
       if (session.conversation) {
         opening = session.config.selfReview && session.config.questionCount < 10
@@ -243,7 +237,7 @@ export function reduce(state: RoomState, action: RoomAction): RoomState {
       return {
         ...state,
         phase: "asking",
-        spoken: joinSpoken([opening, question.question]),
+        spoken: joinSpoken([opening, turn.prompt]),
         session: { ...session, turns: [...session.turns, turn], updatedAt: Date.now() },
         error: undefined,
       };
@@ -366,8 +360,11 @@ function applyReply(state: RoomState, reply: TurnReply): RoomState {
   const followUp = reply.followUp.trim();
 
   // The client holds the follow-up cap, so a model that ignores the instruction cannot run the interview long.
-  const key = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const fresh = followUp && !session.turns.some((item) => key(item.prompt) === key(followUp));
+  const reserved = new Set([
+    ...session.turns.map(item => questionKey(item.prompt)),
+    ...session.plan.questions.map(item => questionKey(item.question)),
+  ]);
+  const fresh = followUp && !reserved.has(questionKey(followUp));
   if (reply.action === "follow_up" && fresh && canFollowUp(session, question.id)) {
     const turn = makeTurn(session, question, "follow_up", followUp);
     return {
@@ -400,7 +397,7 @@ function applyReply(state: RoomState, reply: TurnReply): RoomState {
     };
   }
 
-  const duplicate = session.turns.some((item) => key(item.prompt) === key(reply.nextQuestion));
+  const duplicate = reserved.has(questionKey(reply.nextQuestion));
   const softened = advanced(session.config) && tooBasic(reply.nextQuestion);
   const asked = duplicate || softened ? next : adaptQuestion(next, reply);
   const questions = session.plan.questions.map((q) => (q.id === asked.id ? asked : q));

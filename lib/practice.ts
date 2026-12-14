@@ -1,5 +1,6 @@
 import { buildReport } from "./score";
-import { advanced } from "./difficulty";
+import { advanced, questionKey } from "./difficulty";
+import { practiceRetries } from "./retry-questions";
 import { deviceModeOf } from "./types";
 import type { InterviewConfig, InterviewPlan, Session, TurnReply, TurnRequest } from "./types";
 
@@ -483,6 +484,8 @@ export function guidedPlan(config: InterviewConfig, avoid: string[]): InterviewP
   const details = caseFor(config);
   const long = config.questionCount >= 10;
   const sequence = long ? longOrder[config.type] : order[config.type];
+  const recent = avoid.map(questionKey);
+  const focused = (task: string) => focusSkill ? `Thinking about ${focusSkill.toLowerCase()}, ${task[0].toLowerCase()}${task.slice(1)}` : task;
   const questions = sequence.map((i) => {
     const [skill, generic, criterion] = exercises[i];
     let task: string = generic;
@@ -494,10 +497,19 @@ export function guidedPlan(config: InterviewConfig, avoid: string[]): InterviewP
       : "Walk me through a recent piece of work you’re proud of. What were you personally responsible for?";
     if (i === 10 && long) task = `What tool or method would you bring to this ${role} role, and where would it fall short?`;
     if (i === 3 && config.type === "system_design") task = "Walk me through your design. Which trade-off would be hardest to undo?";
-    task = guidedTask(config, i, details, task);
+    let question = focused(guidedTask(config, i, details, task));
+    // History runs newest first. Once both versions have been used, choose the older one.
+    const lastAsked = recent.indexOf(questionKey(question));
+    if (lastAsked >= 0) {
+      const context = i === 0 && details ? details[1] : i === 4 ? ownershipScope[config.seniority]
+        : i === 3 && config.type === "system_design" ? caseScope[config.seniority] : "";
+      const retry = focused([context, practiceRetries[skill][config.difficulty]].filter(Boolean).join(" "));
+      const lastRetry = recent.indexOf(questionKey(retry));
+      if (lastRetry < 0 || lastRetry > lastAsked) question = retry;
+    }
     const competency = focusSkill || skill;
     return {
-      id: `q${i + 1}`, competency, question: focusSkill ? `Thinking about ${focusSkill.toLowerCase()}, ${task[0].toLowerCase()}${task.slice(1)}` : task,
+      id: `q${i + 1}`, competency, question,
       ...guidedCriteria(config, competency, i === 0 && advanced(config)
         ? "I explained how I would test my approach against the facts of the case." : criterion),
       answerFormat: "spoken" as const,
@@ -545,8 +557,8 @@ const probes = [
 ];
 
 // Keep personal data and arbitrary transcript text out of synthesized replies.
+const stuck = /^(?:i(?:['’]m| am)?\s+)?(?:don['’]?t know|do not know|not sure|no idea|unsure|stuck|can['’]?t answer)(?:[.?!, ]|$)/i;
 const answerCues: [RegExp, string][] = [
-  [/\b(?:don['’]?t know|not sure|no idea|unsure|stuck)\b/i, "Let’s start small. What’s the first thing you’d want to find out?"],
   [/\brefunds?\b/i, "How would you handle a refund that falls in a different month from the sale?"],
   [/\bdashboards?\b/i, "What did people do differently after seeing the dashboard?"],
   [/\b(?:logs?|logging|traces?)\b/i, "What would you expect to see in the logs if your explanation is right?"],
@@ -601,10 +613,13 @@ export function guidedReply(request: TurnRequest): TurnReply {
   const answer = exchange.at(-1)?.answer ?? "";
   const topic = Math.max(0, exercises.findIndex(([, , point]) => request.signals.includes(point)));
   const asked = new Set([...earlier.map((t) => t.question), ...exchange.map((t) => t.prompt)]);
-  const cue = answerCues.find(([pattern, text]) => pattern.test(answer) && !asked.has(text))?.[1];
+  const needsHelp = stuck.test(answer.trim()) && answer.trim().split(/\s+/).length <= 8;
+  const shared = topic === 4 && /\bwe\b/i.test(answer) && !/\bI\b/i.test(answer);
+  const cue = needsHelp ? "Let’s start small. What’s the first thing you’d want to find out?"
+    : shared ? "Which decision in that example was yours to make?"
+    : answerCues.find(([pattern, text]) => pattern.test(answer) && !asked.has(text))?.[1];
   const metric = /\d/.test(answer);
-  const fallback = topic === 4 && /\bwe\b/i.test(answer) && !/\bI\b/i.test(answer)
-    ? "Which decision in that example was yours to make?" : probes[topic][metric ? 0 : 1];
+  const fallback = probes[topic][metric ? 0 : 1];
   const pressure = advanced(config);
   const first = exchange.length === 1;
   const challenge = variants[exercises[topic][0]][3];
@@ -614,7 +629,7 @@ export function guidedReply(request: TurnRequest): TurnReply {
     ? decisionProbes[exercises[topic][0]] : undefined;
   const probe = first ? cue ?? (pressure ? challenge : fallback) : finalProbe ?? challenges[topic];
   const needsProbe = config.questionCount < 10 || pressure || cue || [0, 3, 4, 7, 9, 16].includes(topic);
-  const follow = allowFollowUp && needsProbe && config.difficulty !== "easy" && !asked.has(probe)
+  const follow = allowFollowUp && needsProbe && (first || !needsHelp) && config.difficulty !== "easy" && !asked.has(probe)
     && ((first && (pressure || !specific || config.persona === "tough")) || expand || Boolean(finalProbe));
   const tone = config.persona;
   let acknowledgement = "";
@@ -645,5 +660,11 @@ export function guidedReport(session: Session, ratings: SelfRatings) {
     summary: "Each checked point contributes an equal share of your self-rating. A hint costs five points per question. Skipped questions count as zero.",
     strengths: [], improvements: [], competencies: [], questions, nextSteps: [],
   }, session.plan.questions, session.turns);
-  return { ...report, verdict: "Self-assessment" };
+  const nextSteps = report.questions.flatMap(({ id, assessed, score }, index) => {
+    const exercise = exercises[Number(id.slice(1)) - 1];
+    if (!assessed || score === 100 || !exercise) return [];
+    const [skill] = exercise;
+    return [{ score, drill: `Revisit question ${index + 1}. ${practiceRetries[skill].drill}` }];
+  }).sort((a, b) => a.score - b.score).slice(0, 3).map(item => item.drill);
+  return { ...report, nextSteps, verdict: "Self-assessment" };
 }

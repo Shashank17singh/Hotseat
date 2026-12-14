@@ -18,6 +18,56 @@ function attempt(id: string, selfReview: boolean, createdAt: number) {
 }
 
 describe("practice", () => {
+  it("changes full-round retries without changing skills, difficulty or case order", () => {
+    for (const questionCount of [8, 10, 15, 20]) {
+      for (const type of ["mixed", "technical", "behavioral", "screening", "system_design"]) {
+        for (const difficulty of ["easy", "medium", "hard", "bar_raiser"]) {
+          const options = ConfigSchema.parse({ ...settings, questionCount, type, difficulty });
+          const first = guidedPlan(options, []);
+          const previous = first.questions.map(q => q.question);
+          const again = PlanSchema.parse(guidedPlan(options, previous));
+          expect(again.questions.map(q => q.id)).toEqual(first.questions.map(q => q.id));
+          expect(again.questions.every(q => q.competency === settings.focusSkill && !previous.includes(q.question))).toBe(true);
+          expect(new Set(again.questions.map(q => q.question)).size).toBe(questionCount);
+          const latest = again.questions.map(q => q.question);
+          const third = guidedPlan(options, [...latest, ...previous].slice(0, 30));
+          expect(third.questions.some(q => latest.includes(q.question))).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("asks about individual ownership before chasing keywords and moves on when the candidate remains stuck", () => {
+    const options = { ...config, questionCount: 15, difficulty: "bar_raiser" } as const;
+    const q = guidedPlan(options, []).questions[0];
+    const request = {
+      config: options, question: q.question, signals: q.signals, earlier: [], adaptNext: false, allowFollowUp: true,
+      exchange: [turn(5, { prompt: q.question, answer: "We used a dashboard and logs to find the problem." })],
+    };
+    expect(guidedReply(request).followUp).toMatch(/personally|yours to make/i);
+    const stuck = turn(5, { prompt: q.question, answer: "I don't know." });
+    const help = guidedReply({ ...request, exchange: [stuck] });
+    expect(help.action).toBe("follow_up");
+    expect(guidedReply({ ...request, exchange: [stuck, { ...stuck, prompt: help.followUp }] }).action).toBe("next");
+  });
+
+  it("builds a short practice plan from the lowest assessed answers, including skips but excluding unreached questions", () => {
+    const options = { ...config, selfReview: true, questionCount: 5 };
+    const plan = guidedPlan(options, []);
+    const item = session({ config: options, plan, turns: [
+      turn(1, { answer: "Confidential Example Ltd" }), turn(2, { answer: "", skipped: true }), turn(3), turn(4),
+    ] });
+    const report = guidedReport(item, { q1: [1, 2], q3: [0, 1, 2, 3], q4: [1] });
+    expect(report.nextSteps).toHaveLength(3);
+    expect(report.nextSteps[0]).toMatch(/question 2\b/i);
+    expect(report.nextSteps[1]).toMatch(/question 4\b/i);
+    expect(report.nextSteps[2]).toMatch(/question 1\b/i);
+    expect(report.nextSteps.join(" ")).not.toContain("Confidential");
+    expect(report.overall).toBe(44);
+    expect(reportHtml({ ...item, report })).toContain("Next steps");
+    expect(guidedReport({ ...item, turns: [turn(1)] }, { q1: [0, 1, 2, 3] }).nextSteps).toEqual([]);
+  });
+
   it("changes the actual task and self-checks for all 20 skills at every difficulty", () => {
     for (const type of ["mixed", "technical", "system_design", "behavioral", "screening"]) {
       const plans = ["easy", "medium", "hard", "bar_raiser"].map(difficulty =>

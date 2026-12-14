@@ -1,4 +1,9 @@
 import type { InterviewConfig, PlannedQuestion } from "./types";
+import { practiceRetries } from "./retry-questions";
+
+export function questionKey(text: string) {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
 
 export function advanced(config: InterviewConfig) {
   return config.difficulty === "hard" || config.difficulty === "bar_raiser";
@@ -18,8 +23,11 @@ export function tooBasic(text: string) {
   return recall.test(task) || (warmup.test(task) && words <= 20) || words < 10;
 }
 
-export function calibrateQuestion(config: InterviewConfig, item: PlannedQuestion, index: number) {
-  if (!advanced(config) || item.answerFormat === "code" || !tooBasic(item.question)) return item;
+export function calibrateQuestion(config: InterviewConfig, item: PlannedQuestion, index: number,
+  used: ReadonlySet<string>, recent: ReadonlySet<string>) {
+  if (item.answerFormat === "code") return item;
+  const key = questionKey(item.question);
+  if (!used.has(key) && !recent.has(key) && (!advanced(config) || !tooBasic(item.question))) return item;
   const subject = item.question.trim().match(recall)?.[1];
   const topic = subject && !/^(?:your|a time|how|why|what|the difference)\b/i.test(subject) ? subject : item.competency;
   const bar = config.difficulty === "bar_raiser";
@@ -41,8 +49,20 @@ export function calibrateQuestion(config: InterviewConfig, item: PlannedQuestion
     "A change involving " + topic + " helps most customers but breaks an existing workflow. How would you decide whether to roll it back?",
     "Your team must change how it handles " + topic + " without interrupting service. Which option would you reject first, and why?",
   ];
+  // A focused interview can produce many shallow prompts on one subject.
+  // Rotate the decision being tested without requesting another completion.
+  const start = index % questions.length;
+  const candidates = advanced(config) ? [...questions.slice(start), ...questions.slice(0, start)] : [];
+  const contextual = Object.values(practiceRetries).map(retry => `Let’s focus on ${topic}. ${retry[config.difficulty]}`);
+  // A 20-question round can exhaust the history filter. Never repeat within the current round.
+  const available = [...candidates, ...contextual].filter(value => !used.has(questionKey(value)));
+  const question = available.find(value => !recent.has(questionKey(value))) ?? available[0];
+  if (!advanced(config)) return {
+    ...item, question, hint: "Give one practical example and explain the reason for your first step.",
+    signals: ["Applies " + topic + " to the example", "Gives a clear reason for the choice"],
+  };
   return {
-    ...item, question: questions[index % questions.length],
+    ...item, question,
     hint: "Make a choice, compare it with an alternative and explain how you would test your assumptions.",
     signals: ["Applies " + topic + " to the decision", "Explains the cost of a credible alternative",
       bar ? "Bounds the downside and gives a condition for changing course" : "Identifies evidence that would reveal a mistake"],

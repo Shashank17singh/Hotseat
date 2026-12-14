@@ -231,6 +231,23 @@ describe("follow-ups", () => {
 });
 
 describe("questions that build on the conversation", () => {
+  it("keeps a later planned question out of follow-ups and rewrites", () => {
+    const current = answer(begun());
+    for (const reply of [{ ...next, nextQuestion: "Question NUMBER 3!" }, { ...follow, followUp: "Question NUMBER 3!" }]) {
+      const state = reduce(current, { type: "reply", reply });
+      expect(currentTurn(state)?.prompt).toBe("Question number 2?");
+    }
+  });
+
+  it("keeps the base plan in history when the intro adds a personal callback", () => {
+    const options = { ...config, questionCount: 15, selfReview: true };
+    const plan = guidedPlan(options, []);
+    const first = answer(reduce(initialState(session({ config: options, plan })), { type: "begin", full: true }), "I build dashboards.");
+    expect(first.session.plan.questions[0]).toEqual(plan.questions[0]);
+    expect(currentTurn(first)?.prompt).toContain(plan.questions[0].question);
+    expect(currentTurn(first)?.prompt).toContain("dashboards");
+  });
+
   const adapted = { ...next, nextQuestion: "You mentioned caching. How did you invalidate it?", nextHint: "Think about staleness.", nextSignals: ["Names a strategy"] };
 
   it("asks the rewritten question and stores it for the report", () => {

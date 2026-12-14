@@ -1022,6 +1022,27 @@ test("full interview includes a private opening, closing questions and a separat
   expect(posts).toEqual([]);
 });
 
+test("restarting a full round with the same intro keeps the topic but changes the decision", async ({ page }) => {
+  const prompts: string[] = [];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.goto("/setup");
+    await page.getByText("Guided practice", { exact: true }).click();
+    await page.getByLabel("Role you are applying for").fill("Data Analyst");
+    await page.getByText("Hard", { exact: true }).click();
+    await page.getByRole("button", { name: "Start interview" }).click();
+    await page.getByRole("button", { name: "Begin interview" }).click();
+    await waitForTurn(page);
+    await page.getByLabel("Your introduction", { exact: true }).fill("I build dashboards at Private Company.");
+    await page.getByRole("button", { name: "Send introduction" }).click();
+    await waitForTurn(page);
+    const prompt = page.getByTestId("question");
+    await expect(prompt).toContainText("dashboards");
+    await expect(prompt).not.toContainText("Private Company");
+    prompts.push(await prompt.innerText());
+  }
+  expect(prompts[0]).not.toBe(prompts[1]);
+});
+
 test("Bar raiser opens with a cross-region billing decision in guided practice", async ({ page }) => {
   await page.goto("/setup");
   await page.getByText("Guided practice", { exact: true }).click();
@@ -1103,6 +1124,7 @@ test("guided practice runs through review, export and retry without AI calls or 
   await expect(page.getByLabel("None of these")).not.toBeChecked();
   await save.click();
   await expect(page.getByTestId("overall")).toHaveText("25");
+  await expect(page.getByText(/Revisit question 1\./)).toBeVisible();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download report" }).click();
   const file = await download;
@@ -1111,6 +1133,7 @@ test("guided practice runs through review, export and retry without AI calls or 
   const html = Buffer.concat(content).toString("utf8");
   expect(html).toContain("SELF-ASSESSMENT");
   expect(html).toContain("25/100");
+  expect(html).toContain("Revisit question 1.");
   expect(html).not.toContain("Private text 123");
   await page.getByRole("button", { name: "Practise Measurement" }).click();
   await expect(page.getByRole("radio", { name: /Guided practice/ })).toBeChecked();
