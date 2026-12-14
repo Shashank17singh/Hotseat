@@ -72,7 +72,7 @@ test("the remaining four exercises accept valid solutions", async ({ page }) => 
     ["sql","leaders","SELECT name,salary FROM staff s WHERE salary=(SELECT max(salary) FROM staff WHERE team_id=s.team_id) ORDER BY name", "3 of 3 passed"],
   ]) {
     await page.goto("/practice?mode=" + mode);
-    await page.getByLabel("Exercise", { exact: true }).selectOption(id);
+    await page.getByRole("combobox", { name: "Exercise" }).selectOption(id);
     await page.locator("#code").fill(source);
     await page.getByRole("button", { name: mode === "sql" ? "Run query" : "Run tests" }).click();
     await expect(page.getByText(expected)).toBeVisible();
