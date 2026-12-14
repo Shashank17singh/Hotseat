@@ -18,6 +18,68 @@ function attempt(id: string, selfReview: boolean, createdAt: number) {
 }
 
 describe("practice", () => {
+  it("changes the actual task and self-checks for all 20 skills at every difficulty", () => {
+    for (const type of ["mixed", "technical", "system_design", "behavioral", "screening"]) {
+      const plans = ["easy", "medium", "hard", "bar_raiser"].map(difficulty =>
+        PlanSchema.parse(guidedPlan(ConfigSchema.parse({ ...config, type, questionCount: 20, difficulty }), [])));
+      for (const plan of plans) expect(new Set(plan.questions.map(q => q.question)).size).toBe(20);
+      for (const { id } of plans[0].questions) {
+        const variants = plans.map(plan => plan.questions.find(q => q.id === id)!);
+        expect(new Set(variants.map(q => q.question)).size, id).toBe(4);
+        expect(new Set(variants.map(q => q.signals.join(" "))).size, id).toBe(4);
+      }
+    }
+  });
+
+  it("puts a concrete constraint in the opening case without mixing in another role or simulation", () => {
+    const opening = (options: Partial<typeof config>) => guidedPlan({ ...config, ...options }, []).questions[0].question;
+    expect(opening({ difficulty: "hard" })).toMatch(/crash|replay/i);
+    expect(opening({ difficulty: "bar_raiser" })).toMatch(/regions/i);
+    expect(opening({ difficulty: "bar_raiser", role: "Data Analyst" })).toMatch(/revenue|refund/i);
+    expect(opening({ difficulty: "bar_raiser", company: "Stripe" })).toMatch(/checkout|merchant|transaction/i);
+    expect(opening({ difficulty: "hard", companyContext: "A supplier has missed a delivery." })).not.toMatch(/invoice/i);
+    for (const difficulty of ["hard", "bar_raiser"] as const) {
+      const roles = ROLE_GROUPS.flatMap(group => [...group.roles]);
+      expect(new Set(roles.map(role => opening({ role, difficulty }))).size).toBe(roles.length);
+    }
+  });
+
+  it("scales ownership to seniority even with a friendly interviewer", () => {
+    const openings = ["student", "junior", "mid", "senior", "lead"].map(seniority =>
+      guidedPlan(ConfigSchema.parse({ ...config, seniority, questionCount: 15, persona: "friendly", difficulty: "hard" }), []).questions[0].question);
+    expect(new Set(openings).size).toBe(5);
+    expect(openings[0]).toMatch(/project|internship/i);
+    expect(openings[4]).toMatch(/team|budget|staff/i);
+  });
+
+  it("gives a lead a different opening responsibility in short technical and design rounds", () => {
+    for (const type of ["technical", "system_design"] as const) {
+      const first = (seniority: typeof config.seniority) =>
+        guidedPlan({ ...config, type, seniority, difficulty: "hard" }, []).questions[0].question;
+      expect(first("lead")).not.toEqual(first("student"));
+      expect(first("lead")).toMatch(/teams|budget/i);
+    }
+  });
+
+  it("reserves a final bar raiser probe for unresolved decisions, respecting the turn limit", () => {
+    const options = { ...config, difficulty: "bar_raiser" } as const;
+    const q = guidedPlan(options, []).questions[0];
+    const exchange = [turn(1, { prompt: q.question })];
+    const request = { config: options, question: q.question, signals: q.signals, earlier: [], allowFollowUp: true, adaptNext: false, exchange };
+    for (let i = 0; i < 3; i++) {
+      const reply = guidedReply(request);
+      expect(reply.action).toBe("follow_up");
+      expect(exchange.map(t => t.prompt)).not.toContain(reply.followUp);
+      if (i === 2) {
+        const supported = [...exchange.slice(0, 2), { ...exchange[2], answer: "I would pause because duplicate invoices exceeded 2%." }];
+        expect(guidedReply({ ...request, exchange: supported }).action).toBe("next");
+        expect(guidedReply({ ...request, allowFollowUp: false }).action).toBe("next");
+      }
+      exchange.push(turn(1, { kind: "follow_up", prompt: reply.followUp }));
+    }
+    expect(guidedReply(request).action).toBe("next");
+  });
+
   it("supports long rounds with unique prompts, targeted probes and enough report capacity", () => {
     for (const questionCount of [10, 15, 20]) {
       for (const type of ["mixed", "behavioral", "technical", "system_design", "screening"]) {

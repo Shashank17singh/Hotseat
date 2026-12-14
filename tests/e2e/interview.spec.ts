@@ -1022,6 +1022,18 @@ test("full interview includes a private opening, closing questions and a separat
   expect(posts).toEqual([]);
 });
 
+test("Bar raiser opens with a cross-region billing decision in guided practice", async ({ page }) => {
+  await page.goto("/setup");
+  await page.getByText("Guided practice", { exact: true }).click();
+  await page.getByLabel("Role you are applying for").fill("Backend Engineer");
+  await page.getByText("Bar raiser", { exact: true }).click();
+  await page.getByText("5", { exact: true }).click();
+  await page.getByRole("button", { name: "Start interview" }).click();
+  await page.getByRole("button", { name: "Begin interview" }).click();
+  await waitForTurn(page);
+  await expect(page.getByTestId("question")).toContainText(/regions/i);
+});
+
 test("guided candidates can ask Maya for facts, keep a draft and get a relevant follow-up", async ({ page }) => {
   const posts: string[] = [];
   page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/api/")) posts.push(r.url()); });

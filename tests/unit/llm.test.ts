@@ -3,6 +3,8 @@ import { z } from "zod";
 import { completeJson, parseJson, spokenText, transcribe } from "@/lib/server/llm";
 import { GET as health } from "@/app/api/health/route";
 import { POST as connect } from "@/app/api/connection/route";
+import { POST as plan } from "@/app/api/plan/route";
+import { config, question } from "./fixtures";
 import type { PersonalKey } from "@/lib/ai-access";
 
 const schema = z.object({ answer: z.string() });
@@ -34,6 +36,26 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+it.each(["groq", "gemini"])("raises shallow %s questions in one call while retaining concrete cases and code", async provider => {
+  const hard = { ...question(2), question: "A worker dies after writing a receipt but before acknowledging the job. How would you prevent double billing on replay?" };
+  const code = { ...question(3), answerFormat: "code", question: "Implement a bounded queue with constant-time reads and writes." };
+  fetchMock.mockImplementation(async () => completion(JSON.stringify({
+    greeting: "Welcome to your interview.",
+    questions: [{ ...question(1), competency: "API design", question: "What is idempotency?", signals: ["Definition"] }, hard, code],
+  })));
+  const result = await plan(new Request("http://test/api/plan", {
+    method: "POST", headers: { ["x-" + provider + "-key"]: "personal" },
+    body: JSON.stringify({ config: { ...config, difficulty: "bar_raiser", seniority: "lead", type: "technical" } }),
+  }));
+  expect(result.status).toBe(200);
+  const { questions } = await result.json();
+  expect(questions[0].question).not.toBe("What is idempotency?");
+  expect(questions[0].question).toMatch(/idempotency/i);
+  expect(questions[0].signals).not.toContain("Definition");
+  expect(questions.slice(1)).toEqual([hard, code]);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
 describe("connection test", () => {

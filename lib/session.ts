@@ -1,4 +1,5 @@
 import { difficultyOf } from "./catalog";
+import { advanced, tooBasic } from "./difficulty";
 import { clarificationOptions, practiceScenario } from "./practice";
 import { closingReply, conversationTurn, introduction, openingCallback, QUESTION_LIMIT, wantsToFinish } from "./conversation";
 import { LIMITS } from "./types";
@@ -185,7 +186,11 @@ function completeConversationTurn(state: RoomState, turn?: Turn): RoomState {
     const callback = turn && config.selfReview && config.questionCount >= 10 && !config.focusSkill
       ? openingCallback(turn.answer) : undefined;
     const tailored = callback ? {
-      ...plan, questions: plan.questions.map((q, i) => i === 0 ? { ...q, question: callback } : q),
+      ...plan, questions: plan.questions.map((q, i) => {
+        if (i !== 0) return q;
+        const preserve = advanced(config) || config.seniority === "senior" || config.seniority === "lead";
+        return { ...q, question: preserve ? callback.split(". ")[0] + ". " + q.question : callback };
+      }),
     } : plan;
     return reduce({
       ...base, phase: "ready",
@@ -396,7 +401,8 @@ function applyReply(state: RoomState, reply: TurnReply): RoomState {
   }
 
   const duplicate = session.turns.some((item) => key(item.prompt) === key(reply.nextQuestion));
-  const asked = duplicate ? next : adaptQuestion(next, reply);
+  const softened = advanced(session.config) && tooBasic(reply.nextQuestion);
+  const asked = duplicate || softened ? next : adaptQuestion(next, reply);
   const questions = session.plan.questions.map((q) => (q.id === asked.id ? asked : q));
   const startCase = session.config.selfReview && session.config.questionCount >= 10 && asked.id === "q1";
   const prompt = startCase ? joinSpoken(["Let’s try a situation you might face in this role.", practiceScenario(session.config), asked.question]) : asked.question;

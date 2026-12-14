@@ -1,6 +1,7 @@
 import { difficultyOf, labelOf, INTERVIEW_TYPES, PERSONAS, SENIORITIES } from "../catalog";
 import type { Seniority } from "../catalog";
 import { companyScenario } from "../practice";
+import { advanced } from "../difficulty";
 import type { CheckRequest, CourseOutline, CourseRequest, InterviewConfig, Lesson, LessonRequest, ReportRequest, ResumeProfile, TurnRequest } from "../types";
 
 // Resumes, job descriptions and answers are written by users, so every prompt fences them as data.
@@ -16,8 +17,21 @@ function describe(config: InterviewConfig) {
   return [
     data("role", config.role),
     `Seniority: ${labelOf(SENIORITIES, config.seniority)}`,
+    {
+      student: "Scope the decision to a class project, internship or small hypothetical task. No employment history required.",
+      junior: "Focus on a change the candidate can own, how to verify it and when to involve a teammate.",
+      mid: "Expect independent delivery from an ambiguous requirement through rollout, measurement and recovery.",
+      senior: "Expect cross-team judgement, downstream effects and a plan to contain failures in production.",
+      lead: "Expect decisions across teams with competing incentives, limited resources and long-term consequences.",
+    }[config.seniority],
     `Interview type: ${labelOf(INTERVIEW_TYPES, config.type)}`,
     `Difficulty: ${difficulty.label} (${difficulty.detail})`,
+    {
+      easy: "One familiar, bounded task at a time. A correct first step with a reason is enough.",
+      medium: "Apply a role skill to a concrete situation. Expect a reasoned choice and a practical check of the outcome.",
+      hard: "Every main question must pit two plausible options against a concrete constraint or failure. Expect a defended choice, the rejected alternative and evidence to test it.",
+      bar_raiser: "Every main question must force a consequential decision with competing constraints and incomplete or contradictory evidence. Expect a defensible assumption, a bound on the downside and a specific condition for reversing course.",
+    }[config.difficulty],
     `Interviewer manner: ${labelOf(PERSONAS, config.persona)}. ${{
       friendly: "Give the candidate space to think. If they get stuck, narrow the question without supplying the answer.",
       neutral: "Use concise, curious questions. Follow the evidence and ask what changed as a result.",
@@ -49,7 +63,18 @@ export function planPrompt(config: InterviewConfig, profile?: ResumeProfile, avo
     "Your first name is Maya. Open by welcoming the applicant, naming the role and briefly setting expectations. Start with a real project or decision. Progress to a role-specific situation, then a harder trade-off. Ask one clear question at a time. Avoid generic numbered prompts and repeated introductions.",
     config.questionCount >= 10 ? "The room handles the personal introduction and closing Q&A separately. Do not use a question slot for either. Structure an extended conversation around a recent piece of work, role skills, a realistic case that evolves with new information, and a final judgement call. Every question must test a distinct decision. Keep each prompt brief enough to speak aloud." : "",
     config.focusSkill ? "This is a focused retry. Ask about the focus skill from different angles using fresh scenarios. Use the exact focus_skill text as the competency for every question." : "",
-    profile ? data("resume_profile", JSON.stringify(profile)) : "No resume was provided, so ask questions any candidate for this role could answer.",
+    profile ? data("resume_profile", JSON.stringify(profile)) : "Use self-contained scenarios at the selected level. Do not assume previous employers, projects or tools.",
+    advanced(config) ? [
+      "Apply the full difficulty from question one, including short rounds, focused retries and friendly interviews. Put the constraint in the spoken question itself. Skip warm-ups, definitions, trivia and generic project summaries.",
+      {
+        mixed: "Alternate concrete past decisions with evolving role scenarios. Change what is at stake on each turn.",
+        technical: "Require reasoning about a specific mechanism, a counterexample or a failure under load. For code, specify input bounds and an edge case that defeats the naive solution.",
+        system_design: "Give realistic scale and service targets. Test bottlenecks, partial failure, migration and recovery through distinct design decisions.",
+        behavioral: "Ask for a past decision with genuine opposition or a cost. Probe what the candidate personally chose and how they know it changed the outcome.",
+        screening: "Test fit through uncomfortable choices about responsibility, priorities and expectations. Ask for evidence from their experience.",
+      }[config.type],
+      "Before returning the plan, replace any item answerable by recall or a generic best practice. Make each signal a specific, verifiable part of the decision. Never reveal a preferred solution in the question.",
+    ].join(" ") : "",
     config.jobDescription ? data("job_description", config.jobDescription) : "",
     knownSkills.length ? `Reuse an earlier competency label verbatim when the question tests that same skill.\n${data("previous_competencies", knownSkills.join("\n"))}` : "",
     avoid.length ? `This candidate has already been asked the questions below. Do not repeat or lightly reword any of them. Cover different ground.\n${data("previous_questions", avoid.map((q) => `- ${q}`).join("\n"))}` : "",
@@ -80,9 +105,15 @@ export function turnPrompt(request: TurnRequest) {
     })
     .join("\n\n");
 
-  const allowed = request.allowFollowUp
-    ? `Ask one follow-up only if the answer was vague, skipped a claim worth testing, or missed one of these points: ${request.signals.join("; ") || "depth and specifics"}. A follow-up must ask something new, never repeat or reword the question already asked. If the answer did not address the question at all, move on instead. Otherwise move on.`
-    : `Do not ask a follow-up. Set action to "next".`;
+  const pressure = advanced(config);
+  const allowed = !request.allowFollowUp ? 'Do not ask a follow-up. Set action to "next".' : [
+    pressure
+      ? "Test a specific assumption in the answer. If the initial choice was well justified, change one condition that could overturn it and ask how the decision changes. Move on once the trade-off survives scrutiny."
+      : "Ask one follow-up only for a vague claim or a missing point. If the candidate has already justified the choice, move on.",
+    config.difficulty === "bar_raiser" ? "Introduce contradictory evidence or a quantified cost and ask for the threshold at which they would switch." : "",
+    "A follow-up must ask something new, never repeat or reword the question already asked. Move on after an unrelated answer.",
+    "Evidence to listen for: " + (request.signals.join("; ") || "depth and specifics"),
+  ].filter(Boolean).join(" ");
 
   const earlier = request.earlier.length
     ? `Earlier in this interview:\n${request.earlier
@@ -98,7 +129,7 @@ export function turnPrompt(request: TurnRequest) {
       : "The next question will be read after your reply, so do not ask it yourself.";
 
   return {
-    system: `You are Maya, a hiring manager in a spoken interview. Listen for a specific choice in the last answer. For a follow-up, ask one short question about that choice, a missing detail or a consequence. If the candidate has already justified the choice, move on. When changing topics, connect to an earlier answer where relevant. You may introduce a hypothetical complication in a case, clearly presented as new information. Refer only to what the candidate actually said and never invent or assume details about them. Leave acknowledgement empty unless it adds context. Avoid stock praise, coaching and scores. Use plain spoken sentences without markdown. ${DATA_RULE}`,
+    system: `You are Maya, a hiring manager in a spoken interview. Listen for a specific choice in the last answer. For a follow-up, ask one short question about that choice, a missing detail or a consequence. When changing topics, connect to an earlier answer where relevant. You may introduce a hypothetical complication in a case, clearly presented as new information. Refer only to what the candidate actually said and never invent or assume details about them. Leave acknowledgement empty unless it adds context. Avoid stock praise, coaching and scores. Use plain spoken sentences without markdown. ${DATA_RULE}`,
     user: `${describe(config)}
 
 ${earlier}Main question: ${request.question}
@@ -107,6 +138,7 @@ ${transcript}
 
 ${allowed}
 ${nextStep}
+${pressure && request.adaptNext && request.nextQuestion ? "Keep the draft’s constraints and difficulty when adapting it. Leave nextQuestion empty if personalising would weaken the decision." : ""}
 
 Return JSON: {"acknowledgement":"one short neutral sentence, or empty","action":"follow_up or next","followUp":"the single follow-up question, or empty","nextQuestion":"","nextHint":"","nextSignals":[""]}`,
   };

@@ -124,6 +124,21 @@ describe("prompts", () => {
     expect(planPrompt(config).user).not.toContain("already been asked");
   });
 
+  it("retains the challenge without a resume and through friendly adaptations", () => {
+    const options = { ...config, persona: "friendly", seniority: "lead", type: "technical", difficulty: "bar_raiser" } as const;
+    const { user } = planPrompt(options);
+    expect(user).toContain("from question one");
+    expect(user).toContain("across teams");
+    expect(user).toContain("edge case");
+    expect(user).not.toContain("any candidate");
+    const reply = turnPrompt({
+      config: options, question: "Choose a strategy.", signals: [], earlier: [],
+      exchange: [turn(1)], allowFollowUp: true, adaptNext: true, nextQuestion: "What would make you roll back?",
+    });
+    expect(reply.user).toContain("contradictory evidence");
+    expect(reply.user).toContain("constraints and difficulty");
+  });
+
   it("asks for a rewritten next question that builds on the conversation", () => {
     const { user } = turnPrompt({
       config, question: "q", signals: [], exchange: [turn(2)], allowFollowUp: true, adaptNext: true, nextQuestion: "Draft question",

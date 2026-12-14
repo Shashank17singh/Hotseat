@@ -42,6 +42,24 @@ describe("joinSpoken", () => {
 });
 
 describe("interview flow", () => {
+  it("keeps the hard opening task after a personalised introduction", () => {
+    const options = { ...config, difficulty: "hard", questionCount: 15, selfReview: true } as const;
+    const plan = guidedPlan(options, []);
+    const first = answer(reduce(initialState(session({ config: options, plan })), { type: "begin", full: true }), "I built dashboards for SecretCompany.");
+    expect(first.spoken).toContain("dashboard");
+    expect(first.spoken).toContain(plan.questions[0].question);
+    expect(first.spoken).not.toContain("SecretCompany");
+  });
+
+  it("rejects a definition in place of a difficult planned decision, including its replacement rubric", () => {
+    const options = { ...config, difficulty: "bar_raiser" } as const;
+    const plan = guidedPlan(options, []);
+    const current = answer(reduce(initialState(session({ config: options, plan })), { type: "begin" }));
+    const state = reduce(current, { type: "reply", reply: { ...next, nextQuestion: "What is caching?", nextSignals: ["Definition"] } });
+    expect(state.session.plan.questions[1]).toEqual(plan.questions[1]);
+    expect(currentTurn(state)?.prompt).toBe(plan.questions[1].question);
+  });
+
   it("uses a safe topic from the introduction to open an extended case without repeating personal details", () => {
     const options = { ...config, role: "Data Analyst", questionCount: 15, selfReview: true };
     const start = reduce(initialState(session({ config: options, plan: guidedPlan(options, []) })), { type: "begin", full: true });

@@ -1,6 +1,7 @@
 import { completeJson } from "@/lib/server/llm";
 import { planPrompt } from "@/lib/server/prompts";
 import { aiRoute } from "@/lib/server/route";
+import { calibrateQuestion } from "@/lib/difficulty";
 import { groundJobRequirements, labelKey } from "@/lib/score";
 import { PlanRequestSchema, PlanSchema } from "@/lib/types";
 
@@ -22,6 +23,7 @@ export const POST = aiRoute(async (request, { apiKey }) => {
   const allowed = new Set(focus.map((skill) => skill.id));
   const questions = plan.questions
     .slice(0, config.questionCount)
+    .map((question, index) => calibrateQuestion(config, question, index))
     .map((question) => ({ ...question, skillId: question.skillId && allowed.has(question.skillId) ? question.skillId : undefined }));
   return groundJobRequirements({ ...plan, questions }, config.jobDescription);
 });
