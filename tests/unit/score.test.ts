@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildReport, groundJobRequirements, heatStep, scorecard, verdictFor } from "@/lib/score";
-import { skillProgress } from "@/lib/progress";
+import { skillProgress, suggestedFocus } from "@/lib/progress";
 import type { LlmReport } from "@/lib/types";
 import { LlmReportSchema, PlanSchema } from "@/lib/types";
 import { config, question, session, turn } from "./fixtures";
@@ -120,6 +120,31 @@ describe("skill progress", () => {
     expect(progress).toHaveLength(2);
     expect(progress[0].skills[0].scores.map(({ score }) => score)).toEqual([85, 60]);
     expect(progress[1].skills[0].scores.map(({ score }) => score)).toEqual([60]);
+  });
+});
+
+describe("suggested focus", () => {
+  const attempt = (number: number, score: number, override = config) => session({
+    id: "attempt-" + number,
+    createdAt: number,
+    status: "complete",
+    config: override,
+    turns: [turn(1)],
+    report: buildReport(llm({ q1: score }), questions, [turn(1)]),
+  });
+
+  it("suggests a recurring low score in comparable completed interviews", () => {
+    const relevant = [attempt(1, 50), attempt(2, 60, { ...config, role: " backend engineer " })];
+    const unrelated = [attempt(3, 10, { ...config, difficulty: "easy" }),
+      attempt(4, 5, { ...config, selfReview: true })];
+    expect(suggestedFocus([...unrelated, ...relevant], config)).toEqual({
+      label: "Problem solving", average: 55, count: 2,
+    });
+  });
+
+  it("waits for a second comparable score and stops suggesting a recovered skill", () => {
+    expect(suggestedFocus([attempt(1, 40)], config)).toBeUndefined();
+    expect(suggestedFocus([attempt(1, 40), attempt(2, 82)], config)).toBeUndefined();
   });
 });
 

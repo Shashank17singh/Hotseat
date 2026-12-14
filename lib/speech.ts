@@ -1,8 +1,14 @@
 "use client";
 
-export function englishVoices() {
+const INTERVIEWER_LOCALE = "en-IN";
+
+function isIndianEnglish(voice: SpeechSynthesisVoice) {
+  return voice.lang.replaceAll("_", "-").toLowerCase() === INTERVIEWER_LOCALE.toLowerCase();
+}
+
+export function indianEnglishVoices() {
   if (typeof speechSynthesis === "undefined") return [];
-  return speechSynthesis.getVoices().filter((voice) => voice.lang.toLowerCase().startsWith("en"));
+  return speechSynthesis.getVoices().filter(isIndianEnglish);
 }
 
 export function splitSentences(text: string) {
@@ -10,16 +16,15 @@ export function splitSentences(text: string) {
 }
 
 // Chrome returns no voices until `voiceschanged` fires, so the first question has to wait for them.
-function voicesReady(timeoutMs = 1000) {
+function voicesReady(synth: SpeechSynthesis, timeoutMs = 1000) {
   return new Promise<SpeechSynthesisVoice[]>((resolve) => {
-    if (speechSynthesis.getVoices().length > 0) return resolve(speechSynthesis.getVoices());
     const done = () => {
       window.clearTimeout(timer);
-      speechSynthesis.removeEventListener("voiceschanged", done);
-      resolve(speechSynthesis.getVoices());
+      synth.removeEventListener("voiceschanged", done);
+      resolve(synth.getVoices());
     };
     const timer = window.setTimeout(done, timeoutMs);
-    speechSynthesis.addEventListener("voiceschanged", done);
+    synth.addEventListener("voiceschanged", done);
   });
 }
 
@@ -46,14 +51,14 @@ export function speak(text: string, options: SpeakOptions = {}) {
     };
     stop = () => finish(false);
 
-    const next = (index: number, voice?: SpeechSynthesisVoice) => {
+    const next = (index: number, voice: SpeechSynthesisVoice) => {
       if (settled) return;
       if (index >= sentences.length) return finish(true);
       const sentence = sentences[index];
       const current = new SpeechSynthesisUtterance(sentence);
       utterance = current;
-      if (voice) current.voice = voice;
-      current.lang = voice?.lang ?? "en-US";
+      current.voice = voice;
+      current.lang = isIndianEnglish(voice) ? INTERVIEWER_LOCALE : voice.lang;
       current.rate = options.rate ?? 1;
       options.onSentence?.(sentence);
       // Some engines never report an end or error.
@@ -72,11 +77,19 @@ export function speak(text: string, options: SpeakOptions = {}) {
     };
 
     synth.cancel();
-    const start = (voices: SpeechSynthesisVoice[]) =>
-      next(0, voices.find((voice) => voice.voiceURI === options.voiceURI));
+    const start = (voices: SpeechSynthesisVoice[]) => {
+      if (settled) return;
+      const indian = voices.filter(isIndianEnglish);
+      const english = voices.filter((item) => /^en(?:[-_]|$)/i.test(item.lang));
+      const voice = indian.find((item) => item.voiceURI === options.voiceURI)
+        ?? indian.find((item) => item.default) ?? indian[0]
+        ?? english.find((item) => item.default) ?? english[0];
+      if (!voice) return finish(false);
+      next(0, voice);
+    };
     const available = synth.getVoices();
-    if (available.length || !options.voiceURI) start(available);
-    else void voicesReady().then(start);
+    if (available.length) start(available);
+    else void voicesReady(synth).then(start);
   });
 
   return {

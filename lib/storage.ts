@@ -64,6 +64,7 @@ export type Settings = {
   showSubtitles: boolean;
   recordVideo: boolean;
   cameraPresence: boolean;
+  suggestFocusSkills: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -73,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showSubtitles: true,
   recordVideo: true,
   cameraPresence: false,
+  suggestFocusSkills: false,
 };
 
 export function readSettings(): Settings {

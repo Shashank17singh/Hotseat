@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { TopBar } from "@/components/TopBar";
-import { englishVoices, speak } from "@/lib/speech";
+import { indianEnglishVoices, speak } from "@/lib/speech";
 import { clearRecordings, DEFAULT_SETTINGS, deleteEverything, readSettings, recordingUsage, writeSettings } from "@/lib/storage";
 import type { Settings } from "@/lib/storage";
 import { ProviderSettings } from "./ProviderSettings";
@@ -20,7 +20,7 @@ export default function SettingsPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSettings(readSettings());
     recordingUsage().then(setUsage, () => setUsage(null));
-    const load = () => setVoices(englishVoices());
+    const load = () => setVoices(indianEnglishVoices());
     load();
     if (typeof speechSynthesis === "undefined") return;
     speechSynthesis.addEventListener("voiceschanged", load);
@@ -71,14 +71,15 @@ export default function SettingsPage() {
 
         <section className="section" aria-labelledby="voice-head">
           <h2 id="voice-head">Interviewer voice</h2>
-          <p className="section__note">Voices come from your device, so the list differs between devices.</p>
+          <p className="section__note">Hotseat prefers English (India). Voice options come from your device.</p>
           <div className="field">
             <label className="field__label" htmlFor="voice">Voice</label>
-            <select id="voice" className="input" value={settings.voiceURI} onChange={(event) => update({ voiceURI: event.target.value })}>
-              <option value="">Device default</option>
+            <select id="voice" className="input" value={voices.some((voice) => voice.voiceURI === settings.voiceURI) ? settings.voiceURI : ""} disabled={!voices.length} onChange={(event) => update({ voiceURI: event.target.value })}>
+              <option value="">Default English (India) voice</option>
               {voices.map((voice) => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</option>)}
             </select>
           </div>
+          {!voices.length && <p className="field__help">No English (India) voice is available. Hotseat will use an available English voice for playback.</p>}
           <div className="field">
             <label className="field__label" htmlFor="rate">Speed: {settings.speechRate.toFixed(1)}x</label>
             <input id="rate" type="range" min={0.7} max={1.4} step={0.1} value={settings.speechRate} onChange={(event) => update({ speechRate: Number(event.target.value) })} />
@@ -86,6 +87,11 @@ export default function SettingsPage() {
           <div className="btn-row" style={{ marginTop: "var(--space-md)" }}>
             <button type="button" className="btn" onClick={() => speak("Tell me about a project you are proud of.", { voiceURI: settings.voiceURI, rate: settings.speechRate })}>Play a sample</button>
           </div>
+        </section>
+
+        <section className="section" aria-labelledby="practice-head">
+          <h2 id="practice-head">Practice recommendations</h2>
+          <Toggle id="suggest-focus" label="Suggest focus skills from past interviews" help="Hotseat compares recent scores in this browser. If you choose a suggestion for an AI interview, the chosen skill is sent as part of the interview setup." checked={settings.suggestFocusSkills} onChange={(suggestFocusSkills) => update({ suggestFocusSkills })} />
         </section>
 
         <section className="section" aria-labelledby="room-head">

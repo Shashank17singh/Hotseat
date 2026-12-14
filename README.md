@@ -98,7 +98,7 @@ Lessons are validated against official technical documentation (such as FastAPI,
 | ------- | ----------- |
 | **Guided practice** | Work through a case for your role. Ask for facts and decide what to do when circumstances change. Score your answers with a checklist. Self-ratings stay separate from AI scores. |
 | **Company simulations** | Choose one of eight illustrative cases or write your own. These exercises have no employer endorsement. |
-| **Skill drills** | Select a weak skill in a report or History to start a focused three-question round. |
+| **Skill drills** | Start a focused three-question round from a report or History, or enable practice recommendations in Settings to get suggestions during Setup based on recent comparable scores. |
 | **Answer comparisons** | Compare answers, code, follow-ups and feedback across attempts with the same role, skill, difficulty, level and scoring method. |
 | **Report downloads** | Save a standalone HTML report, print to PDF, or download full session data in JSON. Feedback can quote personal information. Review it before sharing. |
 | **Practice activity** | Opt in to local tab and camera cues. Movement cannot establish cheating and never changes your score. |
@@ -268,6 +268,7 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 
 ## Known Limitations
 
+- Interviewer playback prefers device-provided English (India) voices and falls back to another available English voice when needed.
 - Speech-to-text transcription and audio analysis are tuned for English language input.
 - System voice synthesis relies on client Web Speech API synthesizers and may vary between browser vendors.
 - Camera checks run in the browser. Groq receives audio for transcription when you submit a recording for transcription. Live captions may use your browser's speech service.

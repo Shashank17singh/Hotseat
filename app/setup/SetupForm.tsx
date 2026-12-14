@@ -7,7 +7,8 @@ import { DIFFICULTIES, INTERVIEW_TYPES, PERSONAS, QUESTION_COUNTS, ROLE_GROUPS, 
 import type { Difficulty, InterviewType, Persona, Seniority } from "@/lib/catalog";
 import { createPlan } from "@/lib/api-client";
 import { focusSkills } from "@/lib/learn";
-import { loadCourse, pastInterviewContext, readPersonalKey, readSetupDraft, saveSession, writeSetupDraft } from "@/lib/storage";
+import { suggestedFocus } from "@/lib/progress";
+import { listSessions, loadCourse, pastInterviewContext, readPersonalKey, readSettings, readSetupDraft, saveSession, writeSetupDraft } from "@/lib/storage";
 import { AI_PROVIDERS, keyProblem } from "@/lib/ai-access";
 import type { AIProvider } from "@/lib/ai-access";
 import { companyScenario, guidedPlan, SIMULATIONS } from "@/lib/practice";
@@ -65,6 +66,7 @@ export function SetupForm() {
   const [focus, setFocus] = useState<{ courseId: string; skills: { id: string; name: string }[] } | undefined>();
   const restored = useRef(false);
   const courseId = params.get("course");
+  const [practiceHistory, setPracticeHistory] = useState<Session[]>([]);
   const selfReview = !courseId && form.selfReview;
   const typed = !selfReview && (access === "local" || access === "text");
   const [guidedDevice, setGuidedDevice] = useState<DeviceMode>("typed");
@@ -125,6 +127,19 @@ export function SetupForm() {
   useEffect(() => {
     if (restored.current) writeSetupDraft({ ...form, profile });
   }, [form, profile]);
+
+  useEffect(() => {
+    if (courseId || readSettings().suggestFocusSkills !== true) return;
+    let active = true;
+    listSessions().then((sessions) => {
+      if (active) setPracticeHistory(sessions);
+    }, () => undefined);
+    return () => { active = false; };
+  }, [courseId]);
+
+  const recommendation = !courseId && !form.focusSkill.trim()
+    ? suggestedFocus(practiceHistory, { ...form, selfReview })
+    : undefined;
 
   const update = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
   const selectDevice = (value: DeviceMode) => selfReview ? setGuidedDevice(value) : update("deviceMode", value);
@@ -284,6 +299,17 @@ export function SetupForm() {
           <label className="field__label" htmlFor="focus-skill">Focus skill (optional)</label>
           <input id="focus-skill" className="input" maxLength={60} aria-invalid={skillError} aria-describedby="focus-help" value={form.focusSkill} onChange={(event) => { update("focusSkill", event.target.value); setSkillError(false); }} placeholder="For example, stakeholder communication" />
           <p className="field__help" id="focus-help">{skillError ? "Use at least two characters or leave this blank." : "Leave blank for a full interview. Add a skill to practise it across every question."}</p>
+          {recommendation && (
+            <div className="notice notice--info">
+              <p><strong>Suggested practice: {recommendation.label}</strong></p>
+              <p>Average score {Math.round(recommendation.average)}/100 across {recommendation.count} recent comparable interviews.</p>
+              <button type="button" className="btn" onClick={() => {
+                setForm((current) => ({ ...current, focusSkill: recommendation.label, questionCount: 3 }));
+                setSkillError(false);
+                document.getElementById("focus-skill")?.focus();
+              }}>Use for a 3-question drill</button>
+            </div>
+          )}
         </div>}
         {!selfReview && <div className="field">
           <label className="field__label" htmlFor="jd">Job description (optional)</label>
