@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/prepare-voice.mjs",
     "dev": "next dev",
+    "prebuild": "node scripts/prepare-voice.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -13,9 +15,11 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.0",
+    "fft.js": "4.0.4",
     "idb-keyval": "^6.3.0",
     "mammoth": "^1.13.0",
     "next": "^16.4.6",
+    "onnxruntime-web": "1.31.1",
     "openai": "^7.47.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

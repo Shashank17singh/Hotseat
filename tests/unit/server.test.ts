@@ -258,7 +258,7 @@ describe("aiRoute", () => {
     expect(seen).toEqual({ provider: "gemini", key: "google" });
   });
 
-  it.each(["groq", "gemini"])("rejects a lost or mismatched %s key without touching shared usage", async (provider) => {
+  it.each(["groq", "gemini", "anthropic", "openai"])("rejects a lost or mismatched %s key without touching shared usage", async (provider) => {
     const handler = vi.fn(async () => ({}));
     const route = aiRoute(handler);
     const selected = { "x-hotseat-provider": provider };
@@ -269,6 +269,22 @@ describe("aiRoute", () => {
     expect((await route(request({ ...selected, [`x-${provider}-key`]: "visitor" }))).status).toBe(200);
     expect((await route(request())).status).toBe(200);
     expect((await route(request())).status).toBe(429);
+  });
+
+  it.each([
+    { "x-groq-key": "sk-proj-personal" },
+    { "x-openai-key": "sk-ant-api03-example" },
+    { "x-anthropic-key": "sk-proj-personal" },
+    { "x-gemini-key": "sk-ant-api03-example" },
+    { "x-openai-key": "gsk_example" },
+    { "x-anthropic-key": "AIzaExample" },
+    { "x-openai-key": "sk-proj-personal", "x-anthropic-key": "sk-ant-api03-example" },
+  ] as Record<string, string>[])("blocks mixed credentials %# before accessing any model", async (headers) => {
+    const handler = vi.fn(async () => ({}));
+    const response = await aiRoute(handler)(request(headers));
+    expect(response.status).toBe(400);
+    expect(handler).not.toHaveBeenCalled();
+    expect(await response.text()).not.toMatch(/sk-|gsk_|AIza/);
   });
 
   it("rejects ambiguous, wrong-provider and empty personal headers before shared access", async () => {

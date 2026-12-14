@@ -17,7 +17,7 @@ export function checkRateLimit(ip: string, limit: number, now = Date.now()) {
   }
   if (bucket.count >= limit) {
     const retryAfterSec = Math.ceil((bucket.resetAt - now) / 1000);
-    throw new ApiError("rate_limited", "You have reached the hourly practice limit on this site. Add your own free key in Settings to continue.", retryAfterSec);
+    throw new ApiError("rate_limited", "You have reached the hourly practice limit on this site. Add your own API key in Settings to continue.", retryAfterSec);
   }
   bucket.count += 1;
 }

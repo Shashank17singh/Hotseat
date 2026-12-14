@@ -49,16 +49,21 @@ afterEach(() => {
 });
 
 describe("writeLesson", () => {
-  it.each(["groq", "gemini"] as const)("keeps both lesson and course reviews on the personal %s key", async (provider) => {
+  it.each(["groq", "gemini", "openai", "anthropic"] as const)("keeps both lesson and course reviews on the personal %s key", async (provider) => {
     vi.stubEnv("GEMINI_API_KEY", "shared-google");
     const personal = { provider, key: "visitor" };
-    fetchMock.mockResolvedValueOnce(reply(draft)).mockResolvedValueOnce(reply({ problems: [], lesson: fixed }))
-      .mockResolvedValueOnce(reply(outline)).mockResolvedValueOnce(reply(outline));
+    const result = (data: unknown) => provider === "anthropic" ?
+      Response.json({ content: [{ type: "text", text: JSON.stringify(data) }] }) : reply(data);
+    fetchMock.mockResolvedValueOnce(result(draft)).mockResolvedValueOnce(result({ problems: [], lesson: fixed }))
+      .mockResolvedValueOnce(result(outline)).mockResolvedValueOnce(result(outline));
     await writeLesson(request, personal);
     await writeOutline({ seniority: "junior", topics: "databases" }, personal);
     expect(fetchMock).toHaveBeenCalledTimes(4);
     for (const [url, init] of fetchMock.mock.calls) {
-      expect(new URL(String(url)).hostname).toBe(provider === "groq" ? "api.groq.com" : "generativelanguage.googleapis.com");
+      expect(new URL(String(url)).hostname).toBe({
+        groq: "api.groq.com", gemini: "generativelanguage.googleapis.com",
+        openai: "api.openai.com", anthropic: "api.anthropic.com",
+      }[provider]);
       expect(new Headers(init?.headers).get("authorization")).toBe("Bearer visitor");
     }
   });

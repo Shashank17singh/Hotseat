@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Dispatch } from "react";
 import { errorMessage } from "@/components/Notice";
+import { usesBrowserCaptions } from "@/lib/ai-access";
 import { transcribeAudio } from "@/lib/api-client";
 import { buildMetrics, heardSpeech } from "@/lib/metrics";
 import { candidateRequest, currentTurn } from "@/lib/session";
@@ -46,7 +47,7 @@ export function useVoiceAnswer({ state, dispatch, stream, settings, beginPresenc
   const turn = currentTurn(state);
   const pending = state.session.conversation?.pending;
   const [personalProvider] = useState(() => readPersonalKey()?.provider);
-  const captionsOnly = Boolean(state.session.config.selfReview || pending || personalProvider === "gemini");
+  const captionsOnly = Boolean(state.session.config.selfReview || pending || usesBrowserCaptions(personalProvider));
 
   const release = useCallback(() => {
     controller.current?.abort();

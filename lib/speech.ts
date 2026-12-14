@@ -1,5 +1,7 @@
 "use client";
 
+import { speakIndian } from "./india-voice";
+
 const INTERVIEWER_LOCALE = "en-IN";
 
 function isIndianEnglish(voice: SpeechSynthesisVoice) {
@@ -30,10 +32,32 @@ function voicesReady(synth: SpeechSynthesis, timeoutMs = 1000) {
 
 type SpeakOptions = { voiceURI?: string; rate?: number; onSentence?: (sentence: string) => void };
 
-// Chrome silently stops long utterances, so text is spoken a sentence at a time.
+let active: (() => void) | undefined;
+
 export function speak(text: string, options: SpeakOptions = {}) {
-  const synth = typeof speechSynthesis === "undefined" ? undefined : speechSynthesis;
+  active?.();
   const sentences = splitSentences(text);
+  const controller = new AbortController();
+  let fallback: ReturnType<typeof deviceSpeech> | undefined;
+  const cancel = () => {
+    controller.abort();
+    fallback?.cancel();
+  };
+  active = cancel;
+  const finished = (async () => {
+    if (!sentences.length) return false;
+    const count = await speakIndian(sentences, options.rate ?? 1, controller.signal, options.onSentence).catch(() => 0);
+    if (controller.signal.aborted) return false;
+    if (count === sentences.length) return true;
+    fallback = deviceSpeech(sentences.slice(count), options);
+    return fallback.finished;
+  })().catch(() => false).finally(() => { if (active === cancel) active = undefined; });
+  return { finished, cancel };
+}
+
+// Browser voices are used only if the built-in voice cannot play.
+function deviceSpeech(sentences: string[], options: SpeakOptions) {
+  const synth = typeof speechSynthesis === "undefined" ? undefined : speechSynthesis;
   let stop: () => void = () => undefined;
   const finished = new Promise<boolean>((resolve) => {
     if (!synth || typeof SpeechSynthesisUtterance === "undefined" || !sentences.length) return resolve(false);

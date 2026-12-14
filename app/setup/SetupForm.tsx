@@ -9,7 +9,7 @@ import { createPlan } from "@/lib/api-client";
 import { focusSkills } from "@/lib/learn";
 import { suggestedFocus } from "@/lib/progress";
 import { listSessions, loadCourse, pastInterviewContext, readPersonalKey, readSettings, readSetupDraft, saveSession, writeSetupDraft } from "@/lib/storage";
-import { AI_PROVIDERS, keyProblem } from "@/lib/ai-access";
+import { AI_PROVIDERS, isAIProvider, keyProblem, usesBrowserCaptions } from "@/lib/ai-access";
 import type { AIProvider } from "@/lib/ai-access";
 import { companyScenario, guidedPlan, SIMULATIONS } from "@/lib/practice";
 import { deviceModeOf, LIMITS } from "@/lib/types";
@@ -215,15 +215,15 @@ export function SetupForm() {
             </div>
           </fieldset>
           {selfReview && <p className="field__help">Built-in exercises and a checklist run in your browser. Self-ratings have their own history.{" "}
-            {access === "keyless" && <Link href="/settings#key-head">Add a Groq or Gemini key for AI feedback</Link>}
+            {access === "keyless" && <Link href="/settings#key-head">Add a personal API key for AI feedback</Link>}
           </p>}
           {!selfReview && access === "local" && <p className="field__help">The interview uses a model running on the Hotseat server. Answers are typed.</p>}
         </section>
       )}
       {!selfReview && <p className={access === "keyless" ? "notice notice--info" : "section__note"}>
         {access === "keyless" ? "AI access is unavailable. Add a personal key or choose guided practice." :
-          access === "groq" || access === "gemini" ? `Using your ${AI_PROVIDERS[access].name} key.` : "You can use your own Groq or Gemini quota."}{" "}
-        <Link href="/settings#key-head">{access === "groq" || access === "gemini" ? "Change provider" : "Set up a personal key"}</Link>
+          isAIProvider(access) ? `Using your ${AI_PROVIDERS[access].name} key.` : "You can use your own Groq, Gemini, OpenAI or Claude key."}{" "}
+        <Link href="/settings#key-head">{isAIProvider(access) ? "Change provider" : "Set up a personal key"}</Link>
       </p>}
       {focus && (
         <div className="notice notice--info" data-testid="focus">
@@ -370,8 +370,9 @@ export function SetupForm() {
 
       <section className="section" aria-labelledby="device-head">
         <h2 id="device-head">How you’ll answer</h2>
+        <p className="field__help">The first speaker test or spoken interview downloads Maya’s English (India) voice automatically (about 106 MB). You can turn off spoken questions in <Link href="/settings#room-head">Settings</Link>.</p>
         {typed ? <><p className="section__note">Type your answers. Spoken questions and replay work without camera or microphone access.</p><SpeakerTest /></> : <>
-        <p className="section__note">{selfReview || access === "gemini" ? "Voice rehearsal uses your browser’s caption service, which may process audio online. If captions are unavailable, listen back and type your answer. No Groq key required." : "You can type in any mode. Spoken questions and replay work in all three."}</p>
+        <p className="section__note">{selfReview || (isAIProvider(access) && usesBrowserCaptions(access)) ? "Voice rehearsal uses your browser’s caption service, which may process audio online. If captions are unavailable, listen back and type your answer." : "You can type in any mode. Spoken questions and replay work in all three."}</p>
         <fieldset className="choices choices--row" disabled={starting} style={{ marginBottom: "var(--space-md)" }}>
           <legend>Interview devices</legend>
           <div className="choice">

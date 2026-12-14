@@ -1,8 +1,9 @@
 "use client";
 
 import { clear, createStore, del, entries, get, set } from "idb-keyval";
+import { clearVoice } from "./india-voice";
 import { applyInterview } from "./learn";
-import type { PersonalKey } from "./ai-access";
+import { isAIProvider, type PersonalKey } from "./ai-access";
 import type { Course, Session } from "./types";
 
 const sessions = createStore("hotseat-sessions", "sessions");
@@ -22,11 +23,12 @@ export function readPersonalKey(): PersonalKey | null {
     const saved = sessionStorage.getItem(PERSONAL_KEY);
     if (saved) {
       const entry = JSON.parse(saved);
-      if ((entry.provider === "groq" || entry.provider === "gemini") && typeof entry.key === "string") return entry;
+      if (isAIProvider(entry.provider) && typeof entry.key === "string") return entry;
       throw new Error("Invalid personal key");
     }
     const provider = localStorage.getItem(PROVIDER_KEY);
-    if (provider === "groq" || provider === "gemini") return { provider, key: "" };
+    if (isAIProvider(provider)) return { provider, key: "" };
+    if (provider !== null) throw new Error("Unknown personal provider");
     const legacy = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
     if (typeof legacy?.groqKey === "string" && legacy.groqKey.trim()) {
       const personal: PersonalKey = { provider: "groq", key: legacy.groqKey.trim() };
@@ -188,7 +190,7 @@ export async function feedCourse(session: Session) {
 
 export async function deleteEverything() {
   const results = await Promise.allSettled([
-    clear(sessions), clear(clips), clear(courses),
+    clear(sessions), clear(clips), clear(courses), clearVoice(),
     Promise.resolve().then(() => {
       localStorage.removeItem(SETTINGS_KEY);
       localStorage.removeItem(PROVIDER_KEY);
