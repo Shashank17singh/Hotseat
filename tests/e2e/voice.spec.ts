@@ -10,7 +10,7 @@ async function openLobby(page: Page) {
 }
 
 test("Maya downloads before the interview, plays real audio without device voices and reuses the cache", async ({ page }) => {
-  test.setTimeout(100_000);
+  test.setTimeout(160_000);
   await page.addInitScript(() => {
     Object.defineProperty(window, "speechSynthesis", { value: undefined });
     const original = AudioBufferSourceNode.prototype.start;
@@ -23,25 +23,28 @@ test("Maya downloads before the interview, plays real audio without device voice
   });
   const files: string[] = [];
   page.on("request", (request) => {
-    if (/\.(onnx|wasm)$/.test(request.url())) files.push(new URL(request.url()).pathname);
+    if (/\.(onnx\.gz|wasm)$/.test(request.url())) files.push(new URL(request.url()).pathname);
   });
   await page.goto("/settings");
   expect(files).toEqual([]);
   await openLobby(page);
   const ready = page.getByText("English (India) voice ready", { exact: true });
-  await expect(ready).toBeVisible({ timeout: 35_000 });
-  expect(files.sort()).toEqual(["/voice/v1/flow_decoder.onnx", "/voice/v1/ort.wasm", "/voice/v1/text_encoder.onnx", "/voice/v1/vocoder.onnx"]);
+  await expect(ready).toBeVisible({ timeout: 60_000 });
+  expect(files.sort()).toEqual([
+    ...["bert", "decoder", "reader", "writer_kv", "writer_mem"].map((name) => `/voice/v2/onnx/${name}.onnx.gz`),
+    "/voice/v2/py/pyodide.asm.wasm", "/voice/v2/vendor/ort/ort-wasm-simd-threaded.wasm",
+  ]);
   await page.getByRole("button", { name: "Begin interview" }).click();
-  await expect(page.getByTestId("room-state")).toHaveText("Your turn", { timeout: 30_000 });
+  await expect(page.getByTestId("room-state")).toHaveText("Your turn", { timeout: 65_000 });
   expect(await page.evaluate(() => Number(sessionStorage.getItem("audible")))).toBeGreaterThanOrEqual(2);
   await page.reload();
-  await expect(ready).toBeVisible({ timeout: 30_000 });
-  expect(files).toHaveLength(4);
+  await expect(ready).toBeVisible({ timeout: 65_000 });
+  expect(files).toHaveLength(7);
   await page.goto("/settings");
   await page.getByRole("button", { name: "Delete all my data" }).click();
   await page.getByRole("button", { name: "Delete everything" }).click();
   await expect(page.getByText(/Settings, saved API key and setup draft cleared/)).toBeVisible();
-  expect(await page.evaluate(() => caches.has("hotseat-voice-v1"))).toBe(false);
+  expect(await page.evaluate(() => caches.has("hotseat-voice-v2"))).toBe(false);
 });
 
 test("turning off spoken questions avoids downloading the voice", async ({ page }) => {

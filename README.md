@@ -21,7 +21,7 @@ Hotseat is a mock interview you take out loud. Upload a resume, pick a role and 
 
 The interactive Learn track builds a structured curriculum directly from your resume projects and candidate experience. It assesses prerequisite mastery through a placement quiz, requires active explain-it-back synthesis, and runs automated fact-checks against official library documentation.
 
-Sessions, recordings, and course data live entirely in your browser via IndexedDB—no accounts, no remote databases, and camera streams never leave your device.
+Start as a guest. Full sessions, recordings and courses stay in your browser via IndexedDB. Optional encrypted progress sync lets you compare scores across devices without an account.
 
 ---
 
@@ -124,11 +124,12 @@ Lessons are validated against official technical documentation (such as FastAPI,
 | Web Framework | Next.js 16 (App Router), React 19, TypeScript |
 | AI interviews and lessons | Groq, Gemini, OpenAI (GPT), Anthropic (Claude) or a local model |
 | Spoken answers | Groq Whisper, browser captions or manual transcripts |
-| Interviewer voice | Indic Tiny TTS English, ONNX Runtime Web, Web Audio API |
+| Interviewer voice | Mithi v1 Edge (Ahana), Pyodide, ONNX Runtime Web, Web Audio API |
 | Browser speech and recording | Web Speech API, MediaRecorder |
 | Device AI & Tracking | MediaPipe Face Landmarker |
 | Document Extraction | unpdf, mammoth |
 | Schema Validation | Zod |
+| Optional progress sync | Supabase Postgres, row-level security, Web Crypto AES-GCM |
 | Client Storage | IndexedDB (`idb-keyval`) |
 | Testing | Vitest, Playwright |
 | Deployment | Vercel Edge Platform |
@@ -187,7 +188,7 @@ cd Hotseat
 npm ci
 ```
 
-Running `npm run dev` or `npm run build` prepares the English (India) voice. The first build needs network access to Hugging Face. The preparation script checks each file against a pinned SHA-256 digest and reuses verified copies. It copies the runtime from the locked npm dependencies to `public/voice/v1`. Increment this asset version and the worker cache name if the weights or runtime change.
+Running `npm run dev` or `npm run build` prepares the English (India) voice. The first build needs network access to Hugging Face and jsDelivr. The preparation script checks each file against a pinned SHA-256 digest and reuses verified copies. It stages the files from `scripts/voice-assets.json` in `public/voice/v2`. Increment this asset version and the worker cache name if the weights or runtime change.
 
 ### 3. Choose how to practise
 
@@ -273,7 +274,7 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 
 ## Known Limitations
 
-- The first voice download is about 106 MB before compression. A browser may evict cached files when storage is low.
+- The first voice download is about 68 MB before compression. A browser may evict cached files when storage is low.
 - Speech-to-text transcription and audio analysis are tuned for English language input.
 - Built-in speech needs WebAssembly and Web Audio. On unsupported devices or after a failed download, Hotseat tries an English browser voice. Questions stay visible if playback fails.
 - Camera checks run in the browser. Groq receives audio for transcription when you submit a recording for transcription. Live captions may use your browser's speech service.
@@ -283,11 +284,33 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 
 ## License
 
-Hotseat code is licensed under the [MIT License](LICENSE). The [Indic Tiny TTS English](https://huggingface.co/sulabhkatiyar/indic-tiny-tts-english) acoustic graphs by Sulabh Katiyar use CC BY 4.0. Training data comes from the LIMMITS 2024 English corpus, SYSPIN, SPIRE Lab, Indian Institute of Science, Bangalore. See [voice credits and licenses](public/voice/NOTICE.txt) for attribution and the separate Vocos, ONNX Runtime Web and fft.js licenses.
-
+Hotseat code uses the [MIT License](LICENSE). The [Mithi v1 Edge](https://huggingface.co/Oomni/mithi-v1-edge) weights and browser engine use Apache 2.0. See the [voice credits and licenses](public/voice/NOTICE.txt) for the separate terms of bundled components, including eSpeak NG.
 
 ## Audio and personalized practice
 
-Maya uses a built-in English (India) voice. The interview lobby automatically prepares it when **Read questions aloud** is enabled. You can also use **Settings → Interviewer voice → Play a sample** to download and hear it in advance. The app serves the files itself. A browser worker generates speech locally and caches only the voice assets for future visits. No installed voice or speech API key is required. **Skip download** uses the browser fallback for the session. **Delete all my data** clears the voice cache.
+Maya uses Ahana, a built-in English (India) voice from Mithi Edge. The interview lobby automatically prepares it when **Read questions aloud** is enabled. You can also use **Settings → Interviewer voice → Play a sample** to download and hear it in advance. The app serves the files itself. A browser worker generates speech locally and caches only the voice assets for future visits. No installed voice or speech API key is required. **Skip download** uses the browser fallback for the session. **Delete all my data** clears the voice cache.
 
 Enable **Settings → Practice recommendations** to suggest a focused drill when recent interviews at the same role, level, difficulty, format, and scoring mode show a recurring weak skill.
+
+### Optional progress sync
+
+Open **Settings → Progress sync → Enable sync** on a trusted device. Save the private code. On another device choose **Use a sync code**. This connects future practice. Select **Sync now** to include older scores from that browser or retry after an outage. History shows synced interview and course summaries. Practice recommendations use comparable scores across connected devices when enabled.
+
+The browser encrypts up to 60 recent completed interview summaries and 20 course summaries using AES-256-GCM with a fresh nonce per save. The encrypted copy has a 96 KB plaintext budget. Each summary includes a record ID and date, plus the role, interview format, level, scoring mode, skill names and scores, or the course title and progress counts. Full reports, prompts, answers, recordings, profiles, job postings, lesson text and AI keys are excluded. Changes are version-checked so two devices cannot silently overwrite simultaneous updates.
+
+The code contains a random 256-bit key. It stays in browser storage until disconnected. A digest proves access to the server, which uses a second digest for row ownership. Protect the code like a password. Anyone with it can access and delete the synced copy. There is no account recovery. **Disconnect** forgets this browser’s code. **Delete synced data** erases the cloud copy for all devices. **Delete all my data** also clears this browser and its connected cloud copy. Local records on other devices remain.
+
+#### Hosting your own sync endpoint
+
+1. Apply the Hotseat migration under `supabase/migrations` to a Supabase Postgres project with the Data API enabled. The migration only creates Hotseat objects. Keep `hotseat_private` outside the exposed schemas.
+2. Generate a random 64-character hexadecimal gateway secret with `openssl rand -hex 32`. Store it as `HOTSEAT_SYNC_GATEWAY` on the server. Compute its SHA-256 digest over the literal hex string without a newline using `printf %s "$HOTSEAT_SYNC_GATEWAY" | openssl dgst -sha256`.
+3. Provision only the digest through the SQL editor. Replace the placeholder below with the 64 hexadecimal characters from the digest.
+4. Set `HOTSEAT_SUPABASE_URL` and `HOTSEAT_SUPABASE_KEY` to the project URL and publishable key in the same server environment. Redeploy. Guest practice also works without these variables.
+
+```sql
+insert into hotseat_private.gateway (secret_hash)
+values ('<SHA256_HEX>')
+on conflict (singleton) do update set secret_hash = excluded.secret_hash;
+```
+
+The endpoint uses a publishable key with a restrictive RLS policy. Both a valid server header and the correct row owner are required. Keep the gateway secret and proof headers out of logs. The per-instance rate limit is a basic abuse control. Monitor the shared free quota before opening the deployment to a large audience.

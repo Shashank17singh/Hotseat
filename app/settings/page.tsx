@@ -5,6 +5,7 @@ import { TopBar } from "@/components/TopBar";
 import { VoiceSample } from "@/components/VoiceSample";
 import { clearRecordings, DEFAULT_SETTINGS, deleteEverything, readSettings, recordingUsage, writeSettings } from "@/lib/storage";
 import type { Settings } from "@/lib/storage";
+import { SyncSettings } from "./SyncSettings";
 import { ProviderSettings } from "./ProviderSettings";
 
 export default function SettingsPage() {
@@ -65,8 +66,8 @@ export default function SettingsPage() {
 
         <section className="section" aria-labelledby="voice-head">
           <h2 id="voice-head">Interviewer voice</h2>
-          <p className="section__note"><strong>Maya · English (India)</strong></p>
-          <p className="field__help">Hotseat downloads the built-in voice automatically for your first sample or spoken interview. Allow about 106 MB. Your browser saves the files for later and reads the questions aloud locally. If the voice fails, Hotseat tries browser speech.</p>
+          <p className="section__note"><strong>Maya · English (India)</strong> · Ahana by Mithi</p>
+          <p className="field__help">Hotseat downloads the built-in voice automatically for your first sample or spoken interview. Allow about 68 MB. Your browser saves the files for later and reads the questions aloud locally. If the voice fails, Hotseat tries browser speech.</p>
           <div className="field">
             <label className="field__label" htmlFor="rate">Speed: {settings.speechRate.toFixed(1)}x</label>
             <input id="rate" type="range" min={0.7} max={1.4} step={0.1} value={settings.speechRate} onChange={(event) => update({ speechRate: Number(event.target.value) })} />
@@ -77,9 +78,11 @@ export default function SettingsPage() {
           </div>
         </section>
 
+        <SyncSettings key={deletion === "done" ? "sync-cleared" : "sync-active"} disabled={deletion === "busy"} />
+
         <section className="section" aria-labelledby="practice-head">
           <h2 id="practice-head">Practice recommendations</h2>
-          <Toggle id="suggest-focus" label="Suggest focus skills from past interviews" help="Hotseat compares recent scores in this browser. If you choose a suggestion for an AI interview, the chosen skill is sent as part of the interview setup." checked={settings.suggestFocusSkills} onChange={(suggestFocusSkills) => update({ suggestFocusSkills })} />
+          <Toggle id="suggest-focus" label="Suggest focus skills from past interviews" help="Hotseat compares recent scores, including synced summaries when connected. If you choose a suggestion for an AI interview, the chosen skill is sent as part of the interview setup." checked={settings.suggestFocusSkills} onChange={(suggestFocusSkills) => update({ suggestFocusSkills })} />
         </section>
 
         <section className="section" aria-labelledby="room-head">
@@ -112,12 +115,12 @@ export default function SettingsPage() {
             <li>AI interviews send text to the configured model. Groq transcription sends answer audio to Groq. Gemini, OpenAI and Claude receive text only. You can use browser captions or type.</li>
             <li>To fact-check a lesson, only the skill&apos;s name, such as FastAPI, is sent to Context7 to find its documentation.</li>
             <li>In Chrome and Edge, live captions are processed by your browser&apos;s speech service.</li>
-            <li>This site has no accounts or database, so reports and courses exist only on this device.</li>
+            <li>Full reports and lessons stay in this browser. Optional sync stores encrypted progress summaries in Supabase.</li>
           </ul>
           <div className="btn-row" style={{ marginTop: "var(--space-md)" }}>
             {confirmDelete ? (
               <>
-                <span>Delete all interviews, reports, recordings, courses, settings, the cached voice, your saved API key and this tab’s setup draft?</span>
+                <span>Delete everything in this browser and any connected cloud copy? Other devices will keep their local records.</span>
                 <button type="button" className="btn btn--danger" disabled={deletion === "busy"} onClick={() => void wipe()}>Delete everything</button>
                 <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => setConfirmDelete(false)}>Keep them</button>
               </>
@@ -126,7 +129,7 @@ export default function SettingsPage() {
             )}
           </div>
           {deletion === "done" && <p className="field__help" role="status" style={{ marginTop: "var(--space-xs)" }}>All interviews, recordings and courses were deleted. Settings, saved API key and setup draft cleared.</p>}
-          {deletion === "failed" && <p className="notice" role="alert">Some data could not be deleted. Check browser storage permissions and try again.</p>}
+          {deletion === "failed" && <p className="notice" role="alert">Some data could not be deleted. Check your connection and browser storage permissions, then try again.</p>}
         </section>
       </main>
     </>

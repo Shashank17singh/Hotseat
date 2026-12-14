@@ -1,3 +1,4 @@
+import { interviewSummary, type InterviewSummary, type Summary } from "./summaries";
 import { labelKey, scorecard } from "./score";
 import type { InterviewConfig, Session } from "./types";
 
@@ -66,21 +67,35 @@ export function skillProgress(sessions: Session[]) {
 export function suggestedFocus(
   sessions: Session[],
   config: Pick<InterviewConfig, "role" | "seniority" | "difficulty" | "type" | "selfReview">,
+  synced: Summary[] = [],
 ) {
-  const recent = sessions.filter((session) =>
-    session.status === "complete" && session.report &&
+  const combined = new Map<string, InterviewSummary>();
+  for (const row of synced) if (row.kind === "interview") combined.set(row.id, row);
+  for (const session of sessions) {
+    const row = interviewSummary(session);
+    if (row) combined.set(row.id, row);
+  }
+  const recent = [...combined.values()].filter((session) =>
     labelKey(session.config.role) === labelKey(config.role) &&
     session.config.seniority === config.seniority &&
     session.config.difficulty === config.difficulty &&
     session.config.type === config.type &&
     Boolean(session.config.selfReview) === Boolean(config.selfReview),
-  ).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)).slice(0, 5);
-  const skills = skillProgress(recent)[0]?.skills ?? [];
-  return skills.flatMap(({ label, scores }) => {
+  ).sort((a, b) => b.date - a.date || a.id.localeCompare(b.id)).slice(0, 5);
+  const skills = new Map<string, { label: string; scores: number[] }>();
+  for (const row of recent) {
+    for (const { label, score } of row.skills) {
+      const key = labelKey(label);
+      const group = skills.get(key) ?? { label, scores: [] as number[] };
+      group.scores.push(score);
+      skills.set(key, group);
+    }
+  }
+  return [...skills.values()].flatMap(({ label, scores }) => {
     const recentScores = scores.slice(0, 3);
     const count = recentScores.length;
-    if (count < 2 || label.trim().length < 2 || label.length > 60 || recentScores[0].score >= 75) return [];
-    const average = recentScores.reduce((sum, result) => sum + result.score, 0) / count;
+    if (count < 2 || label.trim().length < 2 || label.length > 60 || recentScores[0] >= 75) return [];
+    const average = recentScores.reduce((sum, result) => sum + result, 0) / count;
     return average < 75 ? [{ label, count, average }] : [];
   }).sort((a, b) => a.average - b.average || b.count - a.count || a.label.localeCompare(b.label))[0];
 }

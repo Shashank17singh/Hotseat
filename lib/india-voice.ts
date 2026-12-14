@@ -105,7 +105,7 @@ export async function clearVoice() {
   release(false);
   if (context) void context.close().catch(() => undefined);
   context = undefined;
-  if ("caches" in window) await caches.delete("hotseat-voice-v1").catch(() => undefined);
+  if ("caches" in window) await Promise.all(["hotseat-voice-v1", "hotseat-voice-v2"].map((name) => caches.delete(name).catch(() => undefined)));
 }
 
 // Call synchronously in the button handler so mobile browsers allow audio after async inference.

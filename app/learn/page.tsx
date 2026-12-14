@@ -12,7 +12,7 @@ export default function LearnPage() {
         <div className="page__head">
           <div>
             <h1>Learn it first</h1>
-            <p className="page__sub">A course built from your resume or topics, starting from the beginning. Kept in this browser only.</p>
+            <p className="page__sub">A course built from your resume or topics, starting from the beginning. Full lessons stay in this browser.</p>
           </div>
         </div>
         <LearnHome />

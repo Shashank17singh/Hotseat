@@ -7,6 +7,8 @@ import { DIFFICULTIES, INTERVIEW_TYPES, PERSONAS, QUESTION_COUNTS, ROLE_GROUPS, 
 import type { Difficulty, InterviewType, Persona, Seniority } from "@/lib/catalog";
 import { createPlan } from "@/lib/api-client";
 import { focusSkills } from "@/lib/learn";
+import { syncedProgress } from "@/lib/sync";
+import type { Summary } from "@/lib/summaries";
 import { suggestedFocus } from "@/lib/progress";
 import { listSessions, loadCourse, pastInterviewContext, readPersonalKey, readSettings, readSetupDraft, saveSession, writeSetupDraft } from "@/lib/storage";
 import { AI_PROVIDERS, isAIProvider, keyProblem, usesBrowserCaptions } from "@/lib/ai-access";
@@ -66,6 +68,7 @@ export function SetupForm() {
   const [focus, setFocus] = useState<{ courseId: string; skills: { id: string; name: string }[] } | undefined>();
   const restored = useRef(false);
   const courseId = params.get("course");
+  const [synced, setSynced] = useState<Summary[]>([]);
   const [practiceHistory, setPracticeHistory] = useState<Session[]>([]);
   const selfReview = !courseId && form.selfReview;
   const typed = !selfReview && (access === "local" || access === "text");
@@ -131,6 +134,7 @@ export function SetupForm() {
   useEffect(() => {
     if (courseId || readSettings().suggestFocusSkills !== true) return;
     let active = true;
+    syncedProgress().then((rows) => { if (active) setSynced(rows); }, () => undefined);
     listSessions().then((sessions) => {
       if (active) setPracticeHistory(sessions);
     }, () => undefined);
@@ -138,7 +142,7 @@ export function SetupForm() {
   }, [courseId]);
 
   const recommendation = !courseId && !form.focusSkill.trim()
-    ? suggestedFocus(practiceHistory, { ...form, selfReview })
+    ? suggestedFocus(practiceHistory, { ...form, selfReview }, synced)
     : undefined;
 
   const update = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -370,7 +374,7 @@ export function SetupForm() {
 
       <section className="section" aria-labelledby="device-head">
         <h2 id="device-head">How you’ll answer</h2>
-        <p className="field__help">The first speaker test or spoken interview downloads Maya’s English (India) voice automatically (about 106 MB). You can turn off spoken questions in <Link href="/settings#room-head">Settings</Link>.</p>
+        <p className="field__help">The first speaker test or spoken interview downloads Maya’s English (India) voice automatically (about 68 MB). You can turn off spoken questions in <Link href="/settings#room-head">Settings</Link>.</p>
         {typed ? <><p className="section__note">Type your answers. Spoken questions and replay work without camera or microphone access.</p><SpeakerTest /></> : <>
         <p className="section__note">{selfReview || (isAIProvider(access) && usesBrowserCaptions(access)) ? "Voice rehearsal uses your browser’s caption service, which may process audio online. If captions are unavailable, listen back and type your answer." : "You can type in any mode. Spoken questions and replay work in all three."}</p>
         <fieldset className="choices choices--row" disabled={starting} style={{ marginBottom: "var(--space-md)" }}>
