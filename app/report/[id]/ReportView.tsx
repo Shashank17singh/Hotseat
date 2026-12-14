@@ -215,6 +215,7 @@ export function ReportView({ id }: { id: string }) {
         <button type="button" className="btn" disabled={saveStatus === "pending"} onClick={() => void persist(session)}>Retry saving report</button>
       </div>}
       <FullReport session={session} report={session.report} onPracticeAgain={() => {
+        if (session.config.placement) { router.push("/practice"); return; }
         writeSetupDraft(practiceDraft(session));
         router.push("/setup");
       }} />
@@ -273,7 +274,7 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
           <h1>{config.role}</h1>
           {config.company && <p className="page__sub">{config.company} simulation</p>}
           <p className="page__sub">
-            {labelOf(INTERVIEW_TYPES, config.type)}, {labelOf(DIFFICULTIES, config.difficulty)}, {new Date(session.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
+            {config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}, {labelOf(DIFFICULTIES, config.difficulty)}, {new Date(session.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
           </p>
         </div>
         <div className="btn-row">

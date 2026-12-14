@@ -31,6 +31,7 @@ export function SelfReview({ session, onFinish }: { session: Session; onFinish: 
             <div className="practice-context" key={item.id}>
               <p><strong>{item.prompt}</strong></p>
               <p>{item.skipped ? "Skipped" : item.answer}</p>
+              {item.code && <pre className="code">{item.code}</pre>}
             </div>
           ))}
           <fieldset className="self-check">

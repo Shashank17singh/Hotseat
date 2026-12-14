@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { deviceSummaries } from "@/lib/storage";
-import { connect, currentCode, disconnect, eraseCloud, lastSyncIssue, newCode, syncDevice } from "@/lib/sync";
+import { deviceSummaries, retryProgress } from "@/lib/storage";
+import { connect, currentCode, disconnect, eraseCloud, lastSyncIssue, newCode, syncDevice, syncedProgress, syncChanged } from "@/lib/sync";
 
 export function SyncSettings({ disabled }: { disabled: boolean }) {
   const [code, setCode] = useState<string | null>(null);
@@ -20,8 +20,21 @@ export function SyncSettings({ disabled }: { disabled: boolean }) {
       setMessage("");
     }
     refresh();
-    window.addEventListener("storage", refresh);
-    return () => window.removeEventListener("storage", refresh);
+    function changed(e: StorageEvent) {
+      if (!e.key || e.key.startsWith("hotseat.sync.")) refresh();
+    }
+    function status() {
+      setProblem((current) => lastSyncIssue() ?? (current.includes("retry sync automatically") ? "" : current));
+    }
+    window.addEventListener("hotseat-retry-status", status);
+    window.addEventListener("storage", changed);
+    window.addEventListener(syncChanged, refresh);
+    if (currentCode()) void syncedProgress().catch(() => { if (!currentCode()) refresh(); });
+    return () => {
+      window.removeEventListener("hotseat-retry-status", status);
+      window.removeEventListener("storage", changed);
+      window.removeEventListener(syncChanged, refresh);
+    };
   }, []);
 
   function show(next: typeof mode) {
@@ -51,7 +64,7 @@ export function SyncSettings({ disabled }: { disabled: boolean }) {
   return (
     <section className="section" aria-labelledby="sync-head">
       <h2 id="sync-head">Progress sync</h2>
-      <p className="section__note">{code ? "This browser is connected. See your synced scores in History." :
+      <p className="section__note">{code ? "Sync is enabled. View saved scores in History." :
         "Off by default. Enable sync to see your progress on another device."}</p>
       <p className="field__help">
         Sync saves up to 60 recent interview summaries and 20 course summaries, encrypted in your browser.
@@ -77,7 +90,7 @@ export function SyncSettings({ disabled }: { disabled: boolean }) {
           </div>
         </>}
         {code && mode === "home" && <div className="btn-row">
-          <button className="btn" disabled={locked} onClick={() => void run(async () => syncDevice(await deviceSummaries()), "Device summaries synced.")}>Sync now</button>
+          <button className="btn" disabled={locked} onClick={() => void run(async () => { await retryProgress(); if (!currentCode()) throw Error("This device is disconnected."); await syncDevice(await deviceSummaries()); }, "Device summaries synced.")}>Sync now</button>
           <button className="btn" disabled={locked} onClick={() => show("show")}>Show sync code</button>
           <button className="btn" disabled={locked} onClick={() => show("leave")}>Disconnect</button>
           <button className="btn btn--danger" disabled={locked} onClick={() => show("delete")}>Delete synced data</button>

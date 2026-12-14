@@ -11,7 +11,7 @@ export function reportHtml(session: Session) {
   const { report, config, plan } = session;
   if (!report) throw new Error("Finish the interview before exporting a report.");
   const details = [config.company && `${config.company} simulation`, labelOf(SENIORITIES, config.seniority),
-    labelOf(INTERVIEW_TYPES, config.type), labelOf(DIFFICULTIES, config.difficulty),
+    config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type), labelOf(DIFFICULTIES, config.difficulty),
     new Date(session.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })].filter(Boolean).join(" · ");
   const rows = (requirements: boolean) => scorecard(session, requirements).map((item) =>
     `<tr><th scope="row">${escape(item.label)}</th><td>${item.score ?? "Not assessed"}</td></tr>`,

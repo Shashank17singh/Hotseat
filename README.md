@@ -113,7 +113,11 @@ Lessons are validated against official technical documentation (such as FastAPI,
 | **Pre-Flight Silence Detection** | Silent or muted recordings are caught client-side before dispatching to the LLM |
 | **Scored Feedback Reports** | Per-question competencies, constructive critique, model responses, and pacing metrics |
 | **Spaced Review & Mastery** | Curriculum tracks mastery curves, requiring explain-it-back mastery before unlocking advancement |
-| **Zero Server Persistence** | Full client-side isolation using browser IndexedDB storage |
+| **Local storage and optional sync** | IndexedDB holds full interviews, lessons and recordings. Connected devices exchange encrypted progress summaries through Supabase. |
+| **[Placement practice](https://hotseat-black-chi.vercel.app/practice)** | Fifteen questions for software roles, with JavaScript and SQL exercises, a project discussion and a final self-assessment. |
+| **[Coding playground](https://hotseat-black-chi.vercel.app/practice?mode=javascript)** | Check solutions against sample and edge cases using QuickJS in a browser worker. |
+| **[SQL playground](https://hotseat-black-chi.vercel.app/practice?mode=sql)** | Run read-only SQLite queries on sample teams and employees. Compare the rows returned by each test. |
+| **Interview readiness** | History groups comparable scores, highlights skills to practise and proposes a seven-day plan. |
 
 ---
 
@@ -286,6 +290,14 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 
 Hotseat code uses the [MIT License](LICENSE). The [Mithi v1 Edge](https://huggingface.co/Oomni/mithi-v1-edge) weights and browser engine use Apache 2.0. See the [voice credits and licenses](public/voice/NOTICE.txt) for the separate terms of bundled components, including eSpeak NG.
 
+## Placement practice and local playgrounds
+
+Open **Practice lab** from the home page or Setup. The placement round starts with one JavaScript problem and one SQLite query. Then it covers three résumé and project questions, seven technical questions and three behavioural questions. Enter a project name to personalize the interview. These are illustrative questions for practice. The programming tasks rotate across three sets as new interviews are started.
+
+The editors load their own runtime only when you run a test. A disposable worker runs JavaScript in QuickJS with a 16 MiB runtime budget and a 450 ms deadline per case. SQL runs against fresh in-memory SQLite databases using sql.js. Query results are limited to 50 rows and 12 columns. The page can also stop a run. Solutions in standalone practice stay in memory. In an interview, submitted code is saved with the local report. The checklist determines the interview score. Passing test cases is feedback for self-assessment.
+
+Build scripts bundle the pinned dependencies into `public/lab/v1`. Third-party license files accompany these generated assets. The dashboard in History compares the five most recent completed rounds in each group. It keeps self-assessments separate from AI reviews. Scores describe practice performance and do not predict hiring outcomes.
+
 ## Audio and personalized practice
 
 Maya uses Ahana, a built-in English (India) voice from Mithi Edge. The interview lobby automatically prepares it when **Read questions aloud** is enabled. You can also use **Settings → Interviewer voice → Play a sample** to download and hear it in advance. The app serves the files itself. A browser worker generates speech locally and caches only the voice assets for future visits. No installed voice or speech API key is required. **Skip download** uses the browser fallback for the session. **Delete all my data** clears the voice cache.
@@ -294,11 +306,11 @@ Enable **Settings → Practice recommendations** to suggest a focused drill when
 
 ### Optional progress sync
 
-Open **Settings → Progress sync → Enable sync** on a trusted device. Save the private code. On another device choose **Use a sync code**. This connects future practice. Select **Sync now** to include older scores from that browser or retry after an outage. History shows synced interview and course summaries. Practice recommendations use comparable scores across connected devices when enabled.
+Open **Settings → Progress sync → Enable sync** on a trusted device. Save the private code. On another device choose **Use a sync code**. This connects future practice. Select **Sync now** to include older scores from that browser. Failed changes retry automatically while Hotseat is open, on reconnect and the next time Hotseat opens. Browsers disconnect on the next sync check if the cloud copy was erased. History shows synced interview and course summaries. Practice recommendations use comparable scores across connected devices when enabled.
 
 The browser encrypts up to 60 recent completed interview summaries and 20 course summaries using AES-256-GCM with a fresh nonce per save. The encrypted copy has a 96 KB plaintext budget. Each summary includes a record ID and date, plus the role, interview format, level, scoring mode, skill names and scores, or the course title and progress counts. Full reports, prompts, answers, recordings, profiles, job postings, lesson text and AI keys are excluded. Changes are version-checked so two devices cannot silently overwrite simultaneous updates.
 
-The code contains a random 256-bit key. It stays in browser storage until disconnected. A digest proves access to the server, which uses a second digest for row ownership. Protect the code like a password. Anyone with it can access and delete the synced copy. There is no account recovery. **Disconnect** forgets this browser’s code. **Delete synced data** erases the cloud copy for all devices. **Delete all my data** also clears this browser and its connected cloud copy. Local records on other devices remain.
+The code contains a random 256-bit key. It stays in browser storage until disconnected. A digest proves access to the server, which uses a second digest for row ownership. Protect the code like a password. Anyone with it can access and delete the synced copy. There is no account recovery. **Disconnect** forgets this browser’s code. **Delete synced data** erases the cloud copy for all devices. **Delete all my data** also clears this browser and its connected cloud copy. Local records on other devices remain. **Delete on this device only** also works offline and leaves any existing cloud copy intact. Save your private code before using this option if you want to access that copy later.
 
 #### Hosting your own sync endpoint
 

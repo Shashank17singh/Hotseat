@@ -11,12 +11,14 @@ import { errorMessage } from "@/components/Notice";
 import { nextTurn } from "@/lib/api-client";
 import { difficultyOf, estimatedMinutes } from "@/lib/catalog";
 import { closingSuggestions, QUESTION_LIMIT } from "@/lib/conversation";
+import { LabEditor } from "@/components/LabEditor";
+import { taskForQuestion } from "@/lib/lab";
 import { guidedReply } from "@/lib/practice";
 import { buildMetrics } from "@/lib/metrics";
 import { CAMERA_CUE_LABELS } from "@/lib/presence";
 import { buildTurnRequest, currentQuestion, currentTurn, initialState, reduce } from "@/lib/session";
 import type { Phase } from "@/lib/session";
-import { enableVoiceAudio, prepareVoice, skipVoiceDownload, watchVoice } from "@/lib/india-voice";
+import { enableVoiceAudio, prepareVoice, primeGreeting, skipVoiceDownload, watchVoice } from "@/lib/india-voice";
 import { speak, splitSentences } from "@/lib/speech";
 import { readSettings, saveSession, writeSettings } from "@/lib/storage";
 import { deviceModeOf, LIMITS } from "@/lib/types";
@@ -39,6 +41,11 @@ function clock(totalSeconds: number) {
 export function Room({ session }: { session: Session }) {
   const router = useRouter();
   const [state, dispatch] = useReducer(reduce, session, initialState);
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  });
+
   const [settings] = useState(readSettings);
   const deviceMode = deviceModeOf(session);
   const audioOnly = deviceMode === "microphone";
@@ -56,7 +63,7 @@ export function Room({ session }: { session: Session }) {
   const [restoredTurn] = useState(() => state.draft || state.draftCode ? session.answerDraft?.turnId : undefined);
   const [seconds, setSeconds] = useState(0);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [full, setFull] = useState(() => Boolean(session.conversation) || (!session.turns.length && session.config.questionCount >= 10));
+  const [full, setFull] = useState(() => Boolean(session.conversation) || (!session.turns.length && !session.config.placement && session.config.questionCount >= 10));
   const [showSubtitles, setShowSubtitles] = useState(settings.showSubtitles);
   const [subtitle, setSubtitle] = useState({ spoken: "", sentence: "" });
   const [replaying, setReplaying] = useState(false);
@@ -66,9 +73,14 @@ export function Room({ session }: { session: Session }) {
   useEffect(() => {
     if (!settings.speakQuestions) return;
     const unsubscribe = watchVoice(setVoiceProgress);
-    void prepareVoice(true);
-    return unsubscribe;
-  }, [settings.speakQuestions]);
+    let live = true;
+    void prepareVoice(true).then((ready) => {
+      if (ready && live && !session.turns.length && !session.conversation && stateRef.current.phase === "ready") {
+        primeGreeting(splitSentences(session.plan.greeting)[0] ?? "", settings.speechRate);
+      }
+    });
+    return () => { live = false; unsubscribe(); };
+  }, [settings.speakQuestions, settings.speechRate, session]);
 
   const [speechFailure, setSpeechFailure] = useState<string>();
   const [activityMessage, setActivityMessage] = useState("");
@@ -96,11 +108,6 @@ export function Room({ session }: { session: Session }) {
   const sendLabel = introducing ? "Send introduction" : candidate ? "Ask question" : "Send answer";
   const answerLabel = introducing ? "Your introduction" : candidate ? "Your question" : "Your answer";
   const minutes = estimatedMinutes(session.plan.questions.length, session.config.difficulty, full);
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  });
-
   const { start: startMedia, stop: stopMedia, stream } = media;
   const voice = useVoiceAnswer({ state, dispatch, stream, settings, beginPresence, endPresence, setTyping });
   const { recording, transcribing, savingRecording, startRecording, stopRecording, setNotice, notice, captions, handsFree } = voice;
@@ -215,6 +222,7 @@ export function Room({ session }: { session: Session }) {
   }, [phase]);
 
   const canRecord = media.status === "ready" && media.micOn;
+  const lab = session.config.placement && !extra ? taskForQuestion(question?.id) : undefined;
   const isCode = !extra && question?.answerFormat === "code";
 
   useEffect(() => {
@@ -330,9 +338,11 @@ export function Room({ session }: { session: Session }) {
                   <span>Preparing English (India) · {voiceProgress}%</span>
                   <button className="btn" type="button" onClick={skipVoiceDownload}>Skip download</button>
                 </div> : voiceProgress === 100 ? "English (India) voice ready" :
-                  "Built-in voice unavailable. Hotseat will try browser speech."}
+                  <div className="btn-row"><span>Built-in voice unavailable. Hotseat will try browser speech.</span>
+                    <button type="button" className="btn" onClick={() => void prepareVoice(true)}>Retry voice</button>
+                  </div>}
               </div>}
-              {inLobby && !isResume && <label className="host__mode">
+              {inLobby && !isResume && !session.config.placement && <label className="host__mode">
                 <input type="checkbox" checked={full} onChange={(event) => setFull(event.target.checked)} />
                 <span><strong>Full interview</strong>
                   <small>Start with a one-minute introduction and finish with your questions. Both are unscored.</small>
@@ -422,7 +432,11 @@ export function Room({ session }: { session: Session }) {
           {voice.clipFailed && phase === "reviewing" && <div className="notice" role="alert">
             The recording could not be saved. Download a copy, free some browser storage, or send just your transcript.
           </div>}
-          {isCode && (phase === "answering" || phase === "reviewing") && (
+          {lab && (phase === "answering" || phase === "reviewing") && (
+            <LabEditor key={lab.id} inRoom task={lab} source={state.draftCode}
+              disabled={savingRecording || transcribing} onChange={(code) => dispatch({ type: "edit_code", code })} />
+          )}
+          {isCode && !lab && (phase === "answering" || phase === "reviewing") && (
             <div className="field">
               <label className="field__label" htmlFor="code">Your code</label>
               <textarea id="code" className="input input--code" spellCheck={false} disabled={savingRecording || transcribing} maxLength={LIMITS.codeChars} value={state.draftCode} onChange={(event) => dispatch({ type: "edit_code", code: event.target.value })} />

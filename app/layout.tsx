@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./app.css";
+import { ProgressRetry } from "@/components/ProgressRetry";
 
 const previewImage = "https://hotseat-black-chi.vercel.app/social-preview.png";
 
@@ -34,7 +35,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body><ProgressRetry />{children}</body>
     </html>
   );
 }

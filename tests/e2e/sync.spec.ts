@@ -86,3 +86,55 @@ test("a sync outage leaves guests in control", async ({ page }) => {
   await page.goto("/history");
   await expect(page.getByText("No interviews yet")).toBeVisible();
 });
+
+test("a missing remote copy disconnects a stale device and keeps its local work", async ({ page }) => {
+  await page.route("**/api/progress", (route) => route.fulfill({ status: 404, json: {} }));
+  await page.goto("/settings");
+  await page.evaluate(() => {
+    localStorage.setItem("hotseat.sync.v1", "hs1_" + "a".repeat(43));
+    localStorage.setItem("hotseat.settings", JSON.stringify({ speechRate: 1.2 }));
+  });
+  await page.reload();
+  await expect(page.getByText(/synced copy was deleted/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("hotseat.sync.v1"))).toBeNull();
+  await expect(page.getByRole("slider")).toHaveValue("1.2");
+});
+
+test("device-only removal works during a cloud outage", async ({ page }) => {
+  await page.route("**/api/progress", (route) => route.abort());
+  await page.goto("/settings");
+  await page.evaluate(() => {
+    localStorage.setItem("hotseat.sync.v1", "hs1_" + "a".repeat(43));
+    localStorage.setItem("hotseat.retry.local", JSON.stringify({ action: "delete" }));
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Delete all my data" }).click();
+  await page.getByRole("button", { name: "Delete on this device only" }).click();
+  await expect(page.getByText(/setup draft cleared/)).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("hotseat.")))).toEqual([]);
+});
+
+test("failed deletes retry on reconnect without publishing other local history", async ({ page }) => {
+  let offline = false;
+  let ciphertext = "";
+  let writes = 0;
+  await page.route("**/api/progress", async (route) => {
+    const input = route.request().postDataJSON();
+    if (offline) return route.abort();
+    if (input.ciphertext) { writes++; ciphertext = input.ciphertext; }
+    await route.fulfill({ json: { version: crypto.randomUUID(), ciphertext } });
+  });
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Enable sync" }).click();
+  await expect(page.getByLabel("Private sync code")).toBeVisible();
+  offline = true;
+  await page.evaluate(() => {
+    localStorage.setItem("hotseat.retry.old", JSON.stringify({ action: "delete", revision: "test" }));
+    window.dispatchEvent(new Event("online"));
+  });
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("hotseat.sync.issue"))).toContain("retry");
+  offline = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("hotseat.retry.old"))).toBeNull();
+  expect(writes).toBe(2);
+});

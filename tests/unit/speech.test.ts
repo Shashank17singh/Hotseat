@@ -54,3 +54,10 @@ describe("Indian English voice input", () => {
     expect(voiceChunks("...")).toEqual([]);
   });
 });
+
+it("preserves technical operators and pauses at clause boundaries", () => {
+  expect(voiceChunks("Compare == and ===.")).toEqual(["Compare double equals and strictly equals."]);
+  expect(voiceChunks("i++ or ++i")).toEqual(["i plus plus or plus plus i"]);
+  expect(voiceChunks("Explain COUNT(*) and x <= 10.").join(" ")).toContain("count star and x less than or equal to ten");
+  expect(voiceChunks("If your server suddenly has a thousand concurrent users, how would you decide which parts of the application need to scale?")[0]).toMatch(/users,$/);
+});

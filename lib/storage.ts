@@ -1,7 +1,7 @@
 "use client";
 
 import { clear, createStore, del, entries, get, set } from "idb-keyval";
-import { currentCode, eraseCloud, publish, updateProgress } from "./sync";
+import { currentCode, disconnect, eraseCloud, flushProgress, scheduleSync } from "./sync";
 import { interviewSummary, courseSummary, recentSummaries } from "./summaries";
 import { clearVoice } from "./india-voice";
 import { applyInterview } from "./learn";
@@ -134,8 +134,7 @@ export async function pastInterviewContext(role: string, selfReview = false) {
 export async function saveSession(session: Session) {
   await set(session.id, session, sessions);
   if (!currentCode()) return;
-  const summary = interviewSummary(session);
-  if (summary) publish(summary);
+  if (session.status === "complete" && session.report) scheduleSync(session.id, "interview");
 }
 export const loadSession = (id: string) => get<Session>(id, sessions);
 
@@ -160,8 +159,8 @@ export async function recordingUsage() {
 export const clearRecordings = () => clear(clips);
 
 export async function deleteSession(session: Session) {
-  if (session.report) await updateProgress([], session.id);
   await del(session.id, sessions);
+  if (session.report) scheduleSync(session.id, "delete");
   const turns = [...session.turns];
   if (session.conversation) {
     const { intro, questions, pending } = session.conversation;
@@ -174,12 +173,23 @@ export async function deleteSession(session: Session) {
 
 export async function saveCourse(course: Course) {
   await set(course.id, course, courses);
-  if (currentCode()) publish(courseSummary(course));
+  scheduleSync(course.id, "course");
 }
 export const loadCourse = (id: string) => get<Course>(id, courses);
 export async function deleteCourse(id: string) {
-  await updateProgress([], id);
   await del(id, courses);
+  scheduleSync(id, "delete");
+}
+
+export function retryProgress() {
+  return flushProgress(async (id, kind) => {
+    if (kind === "course") {
+      const course = await loadCourse(id);
+      return course && courseSummary(course);
+    }
+    const session = await loadSession(id);
+    return session && interviewSummary(session);
+  });
 }
 
 export async function deviceSummaries() {
@@ -210,9 +220,10 @@ export async function feedCourse(session: Session) {
   }
 }
 
-export async function deleteEverything() {
+export async function deleteEverything(localOnly = false) {
   // Preserve the access code if the server is unreachable so deletion can be retried.
-  await eraseCloud();
+  if (!localOnly) await eraseCloud();
+  disconnect();
   const results = await Promise.allSettled([
     clear(sessions), clear(clips), clear(courses), clearVoice(),
     Promise.resolve().then(() => {

@@ -240,6 +240,7 @@ export function clarificationOptions(config: InterviewConfig, code: boolean) {
 }
 
 export function practiceScenario(config: InterviewConfig) {
+  if (config.placement) return "Complete a JavaScript exercise and a SQL query, then discuss a project, software fundamentals and teamwork. Score your answers using the final checklist.";
   const role = roleCase(config.role);
   return config.companyContext || companyScenario(config.company) || (role && cases[role])
     || "Your team has missed an important customer commitment. You need to find the cause and present a recovery plan by Friday.";
@@ -610,6 +611,7 @@ const decisionProbes: Partial<Record<typeof exercises[number][0], string>> = {
 
 export function guidedReply(request: TurnRequest): TurnReply {
   const { config, exchange, earlier, nextQuestion, allowFollowUp } = request;
+  if (config.placement) return { action: "next", acknowledgement: "", followUp: "", nextQuestion: "", nextHint: "", nextSignals: [] };
   const answer = exchange.at(-1)?.answer ?? "";
   const topic = Math.max(0, exercises.findIndex(([, , point]) => request.signals.includes(point)));
   const asked = new Set([...earlier.map((t) => t.question), ...exchange.map((t) => t.prompt)]);
@@ -661,6 +663,9 @@ export function guidedReport(session: Session, ratings: SelfRatings) {
     strengths: [], improvements: [], competencies: [], questions, nextSteps: [],
   }, session.plan.questions, session.turns);
   const nextSteps = report.questions.flatMap(({ id, assessed, score }, index) => {
+    if (session.config.placement && assessed && score < 100) {
+      return [{ score, drill: session.plan.questions[index].hint }];
+    }
     const exercise = exercises[Number(id.slice(1)) - 1];
     if (!assessed || score === 100 || !exercise) return [];
     const [skill] = exercise;

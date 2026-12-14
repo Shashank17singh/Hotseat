@@ -10,6 +10,7 @@ import { deleteSession, listSessions } from "@/lib/storage";
 import type { Session } from "@/lib/types";
 import { currentCode, lastSyncIssue, syncedProgress } from "@/lib/sync";
 import type { Summary } from "@/lib/summaries";
+import { Readiness } from "./Readiness";
 import { SkillProgress } from "./SkillProgress";
 
 const shortDate = (time: number) => new Date(time).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -73,6 +74,8 @@ export default function HistoryPage() {
           </div>
         )}
 
+        {sessions && <Readiness sessions={sessions} synced={synced ?? []} />}
+
         {scored.length >= 2 && (
           <section className="section" aria-labelledby="trend-head">
             <h2 id="trend-head">AI scores over time</h2>
@@ -123,7 +126,7 @@ export default function HistoryPage() {
                       {session.config.company && <p className="field__help">{session.config.company}</p>}
                       {session.config.selfReview && <p className="field__help">Self-rated</p>}
                     </td>
-                    <td className="hide-narrow">{labelOf(INTERVIEW_TYPES, session.config.type)}</td>
+                    <td className="hide-narrow">{session.config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, session.config.type)}</td>
                     <td><span className="scorecell"><span className={`heat-key heat-${difficulty.heat}`} />{difficulty.label}</span></td>
                     <td>
                       {session.report ? (
