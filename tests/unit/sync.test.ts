@@ -3,6 +3,7 @@ import { POST } from "@/app/api/progress/route";
 import { suggestedFocus } from "@/lib/progress";
 import { buildReport } from "@/lib/score";
 import { courseSummary, interviewSummary, recentSummaries } from "@/lib/summaries";
+import { connect, currentCode, newCode, syncedProgress } from "@/lib/sync";
 import { config, question, session, turn } from "./fixtures";
 
 describe("private progress summaries", () => {
@@ -34,6 +35,37 @@ describe("private progress summaries", () => {
     expect(rows).toHaveLength(61);
     expect(rows.at(-1)).toEqual(course);
     expect(JSON.stringify(course)).not.toContain("private");
+  });
+});
+
+describe("device pairing", () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it("allows extra time to create and join a group, then restores the normal sync timeout", async () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const requests: [string, number][] = [];
+    let ciphertext = "";
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      const index = timeout.mock.results.findIndex((result) => result.value === init.signal);
+      requests.push([body.op, timeout.mock.calls[index][0]]);
+      if (body.op === "create") ciphertext = body.ciphertext;
+      return Response.json({ ciphertext, version: "test" });
+    });
+
+    const code = newCode();
+    await connect(code, []);
+    storage.clear(); // The second browser has no saved code.
+    await connect(code);
+    expect(currentCode()).toBe(code);
+    expect(await syncedProgress()).toEqual([]);
+    expect(requests).toEqual([["create", 25_000], ["load", 25_000], ["load", 12_000]]);
   });
 });
 
