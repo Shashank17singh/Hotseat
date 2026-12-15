@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { scorecard } from "./score";
+import { labelKey } from "./score";
 import { ConfigSchema, type Session, type Course } from "./types";
 
 const score = z.number().min(0).max(100);
@@ -22,11 +22,23 @@ export type InterviewSummary = z.infer<typeof interview>;
 export function interviewSummary(session: Session): InterviewSummary | undefined {
   if (session.status !== "complete" || !session.report) return;
   const { role, seniority, type, difficulty, selfReview } = session.config;
+  // Readiness includes deliberate skips. The side-by-side transcript view
+  // still compares only questions that actually have an answer.
+  const skills = new Map<string,{label:string; values:number[]}>();
+  for (const q of session.plan.questions) {
+    const mark = session.report.questions.find(item => item.id === q.id);
+    if (!mark?.assessed) continue;
+    const key = labelKey(q.competency);
+    const group = skills.get(key) ?? {label:q.competency.slice(0,100),values:[]};
+    group.values.push(mark.score);
+    skills.set(key,group);
+  }
   return {
     kind: "interview", id: session.id, date: session.createdAt, overall: session.report.overall,
     config: { role, seniority, type, difficulty, selfReview: Boolean(selfReview), placement: session.config.placement },
-    skills: scorecard(session).flatMap(({ label, score }) =>
-      score === undefined ? [] : [{ label: label.slice(0, 100), score }]),
+    skills: [...skills.values()].map(({label,values}) => ({
+      label, score:Math.round(values.reduce((sum,n) => sum+n,0)/values.length),
+    })),
   };
 }
 

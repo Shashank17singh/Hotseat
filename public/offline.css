@@ -32,3 +32,6 @@ td,th{padding:5px;border-bottom:1px solid #344257}
 nav{flex-wrap:wrap}
 details{margin:12px 0}
 :focus-visible{outline:3px solid #9adaff;outline-offset:3px}
+.round-timer{display:block;font-variant-numeric:tabular-nums;color:#86d8ff}
+.round-timer[data-urgent=true]{color:#fca5a5}
+.field__help{display:block;font-size:.91rem}

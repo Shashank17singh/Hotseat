@@ -1,3 +1,4 @@
+import { percent, type Grades } from "./grading";
 import { buildReport } from "./score";
 import { advanced, questionKey } from "./difficulty";
 import { practiceRetries } from "./retry-questions";
@@ -647,8 +648,15 @@ export function guidedReply(request: TurnRequest): TurnReply {
 
 export type SelfRatings = Record<string, number[]>;
 
-export function guidedReport(session: Session, ratings: SelfRatings) {
+export function guidedReport(session: Session, ratings: SelfRatings, grades: Grades = {}) {
   const questions = session.plan.questions.map(({ id, signals }) => {
+    const grade = grades[id];
+    if (grade) {
+      const count = grade.passed + " of " + grade.total + " tests passed.";
+      return {id, score:percent(grade), whatWorked:count,
+        whatToImprove:grade.error || (grade.passed < grade.total ? "Run the failing cases again and compare your output." : "Explain your solution and its complexity."),
+        betterAnswer:""};
+    }
     const selected = ratings[id] ?? [];
     const covered = signals.filter((_, index) => selected.includes(index));
     const missing = signals.filter((_, index) => !selected.includes(index));
@@ -659,7 +667,7 @@ export function guidedReport(session: Session, ratings: SelfRatings) {
     };
   });
   const report = buildReport({
-    summary: "Each checked point contributes an equal share of your self-rating. A hint costs five points per question. Skipped questions count as zero.",
+    summary: session.config.placement ? "Code scores use the percentage of local tests passed. Other answers use your checklist. Hints cost five points. Skips score zero." : "Each checked point contributes an equal share of your self-rating. A hint costs five points per question. Skipped questions count as zero.",
     strengths: [], improvements: [], competencies: [], questions, nextSteps: [],
   }, session.plan.questions, session.turns);
   const nextSteps = report.questions.flatMap(({ id, assessed, score }, index) => {

@@ -2,7 +2,8 @@
 
 import JSZip from "jszip";
 import { account, sameSpace } from "./identity";
-import { readRound } from "./offline-draft";
+import { playgroundDrafts } from "./lab-drafts";
+import { readRounds } from "./offline-draft";
 import { getNotes, reviewsEnabled } from "./review";
 import { listSessions, listCourses, recordedClips, readSettings } from "./storage";
 import { cloudExport, currentCode } from "./sync";
@@ -11,8 +12,8 @@ export async function profileArchive(includeRecordings: boolean, includeCloud: b
   const before = currentCode();
   if (!sameSpace()) throw Error("Profile changed. Reload Settings.");
   const user = account();
-  const [sessions, courses, notes, draft, recordings, synced] = await Promise.all([
-    listSessions(), listCourses(), getNotes(), readRound(), includeRecordings ? recordedClips() : [],
+  const [sessions, courses, notes, drafts, recordings, synced] = await Promise.all([
+    listSessions(), listCourses(), getNotes(), readRounds(), includeRecordings ? recordedClips() : [],
     includeCloud && before ? cloudExport() : undefined,
   ]);
   const zip = new JSZip();
@@ -29,7 +30,7 @@ export async function profileArchive(includeRecordings: boolean, includeCloud: b
     settings:{ voiceURI:settings.voiceURI, speechRate:settings.speechRate, speakQuestions:settings.speakQuestions,
       showSubtitles:settings.showSubtitles, recordVideo:settings.recordVideo, cameraPresence:settings.cameraPresence,
       suggestFocusSkills:settings.suggestFocusSkills, reviewSync:reviewsEnabled() },
-    sessions, courses, reviews:[...notes], offlineDraft:draft, synced, recordings:files,
+    sessions, courses, reviews:[...notes], offlineDrafts:drafts, playgroundDrafts:playgroundDrafts(), synced, recordings:files,
   };
   zip.file("hotseat.json", JSON.stringify(profile, null, 2));
   zip.file("README.txt", "Hotseat personal export\n\nOpen hotseat.json in a text editor. It contains private practice data. Keep it safe.\n" +

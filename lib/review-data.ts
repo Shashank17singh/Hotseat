@@ -5,6 +5,7 @@ import { summariesSchema, type Summary } from "./summaries";
 const timestamp = z.number().int().nonnegative();
 const attempt = z.object({
   text: z.string().max(8000), checked: z.array(z.number().int().min(0).max(5)).max(6),
+  tests: z.object({passed:z.number().int().nonnegative(), total:z.number().int().positive()}).optional(),
   date: timestamp, score: z.number().int().min(0).max(100), feedback: RetryFeedbackSchema.optional(),
 });
 const card = z.object({

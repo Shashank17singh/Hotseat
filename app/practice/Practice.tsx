@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { playgroundDrafts, saveSolution } from "@/lib/lab-drafts";
+import { useEffect, useState } from "react";
 import { LabEditor } from "@/components/LabEditor";
 import { remoteTasks } from "@/lib/remote-lab";
 import { tasks } from "@/lib/lab";
 import { ReviewQueue } from "./ReviewQueue";
 import { tracks, type Track } from "@/lib/rounds";
 import { DeviceCheck, SpeakerTest } from "../setup/DeviceCheck";
-import { placementPlan } from "@/lib/placement";
+import { RoundOptions } from "@/components/RoundOptions";
+import { placementPlan, roundLevel, type Level } from "@/lib/placement";
 import { listSessions, saveSession } from "@/lib/storage";
 import type { DeviceMode, InterviewConfig } from "@/lib/types";
 
@@ -24,6 +26,8 @@ const schedule = [
 function Placement({ initial }: { initial: Track }) {
   const [track, setTrack] = useState(initial);
   const [setNumber, chooseSet] = useState("auto");
+  const [level,setLevel] = useState<Level>("adaptive");
+  const [minutes,setMinutes] = useState(0);
   const [checking, setChecking] = useState(false);
   const [name, focus] = tracks[track];
   const router = useRouter();
@@ -37,15 +41,17 @@ function Placement({ initial }: { initial: Track }) {
     setBusy(true);
     setFailed(false);
     try {
+      const history = await listSessions();
+      const difficulty = roundLevel(level,history,track === "general" ? undefined : name,role);
       const config: InterviewConfig = {
         placement: true, company: track === "general" ? undefined : name, type: "mixed", role: role.trim(), seniority: "student", persona: "neutral",
-        questionCount: 15, difficulty: "medium", selfReview: true,
+        questionCount: 15, difficulty, selfReview: true,
       };
-      const previous = (await listSessions()).filter((s) => s.config.placement && s.config.company === config.company);
-      const plan = placementPlan(project, setNumber === "auto" ? previous.length : Number(setNumber), track);
+      const previous = history.filter((s) => s.config.placement && s.config.company === config.company);
+      const plan = placementPlan(project, setNumber === "auto" ? previous.length : Number(setNumber), track, difficulty);
       const id = crypto.randomUUID();
       const now = Date.now();
-      await saveSession({ id, config, plan, createdAt: now, updatedAt: now, turns: [], deviceMode: device, status: "in_progress" });
+      await saveSession({ id, config, plan, timeLimitMinutes: device === "typed" ? minutes : 0, createdAt: now, updatedAt: now, turns: [], deviceMode: device, status: "in_progress" });
       router.push("/interview?id=" + id);
     } catch { setFailed(true); setBusy(false); }
   }
@@ -59,7 +65,7 @@ function Placement({ initial }: { initial: Track }) {
     </section>
     <form className="lab-panel" onSubmit={(e) => { e.preventDefault(); void start(); }}>
       <h2>Set up your round</h2>
-      <p className="section__note">No API key needed. Run code against sample tests and use a checklist to score your answers at the end.</p>
+      <p className="section__note">No API key needed. Local tests score your submitted code. Use a checklist to review other answers.</p>
       <div className="field">
         <label className="field__label" htmlFor="track">Company practice</label>
         <select id="track" className="input" value={track} onChange={(e) => setTrack(e.target.value as Track)}>
@@ -82,6 +88,7 @@ function Placement({ initial }: { initial: Track }) {
         <select className="input" value={device} onChange={(e) => setDevice(e.target.value as DeviceMode)}>
           <option value="typed">Type answers</option><option value="microphone">Microphone</option><option value="camera">Camera and microphone</option>
         </select></label>
+      <RoundOptions level={level} setLevel={setLevel} minutes={minutes} setMinutes={setMinutes} typed={device === "typed"} />
       <details className="preflight" onToggle={(e) => setChecking(e.currentTarget.open)}>
         <summary>Check {device === "typed" ? "speaker" : device === "camera" ? "mic, camera and speaker" : "mic and speaker"}</summary>
         {checking && (device === "typed" ? <SpeakerTest /> : <DeviceCheck key={device} audioOnly={device === "microphone"} />)}
@@ -101,6 +108,12 @@ export function Practice() {
   const company = params.get("company")?.toLowerCase() || "";
   const initial = Object.hasOwn(tracks, company) ? company as Track : "general";
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState(true);
+  useEffect(() => {
+    let live = true;
+    queueMicrotask(() => { if (live) setDrafts(prior => ({...playgroundDrafts(), ...prior})); });
+    return () => { live = false; };
+  }, []);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const available = [...tasks, ...remoteTasks].filter((t) => t.language === mode);
   const task = available.find((t) => t.id === selected[mode]) ?? available[0];
@@ -127,7 +140,13 @@ export function Practice() {
       </section>
       <section className="lab-panel" aria-label="Playground">
         <LabEditor key={task.id} task={task} source={drafts[task.id] ?? task.starter}
-          onChange={(code) => setDrafts({ ...drafts, [task.id]: code })} />
+          onChange={(code) => {
+            setDrafts({ ...drafts, [task.id]: code });
+            setSaved(saveSolution(task.id,code,task.starter));
+          }} />
+        <p className="field__help" role={saved ? undefined : "alert"}>{saved
+          ? "Drafts save in this browser. Reset code clears this exercise’s draft."
+          : "Draft could not be saved. Copy your code before leaving."}</p>
       </section>
     </div>}
   </>;

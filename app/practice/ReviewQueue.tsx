@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Bookmark } from "@/components/Bookmark";
 import { LabEditor } from "@/components/LabEditor";
+import { nextReview, retryChange } from "@/lib/revision";
+import { gradeCode, percent, type Grade } from "@/lib/grading";
 import { taskForQuestion } from "@/lib/lab";
 import { listSessions } from "@/lib/storage";
 import { addAttempt, deleteReview, getNotes, reviewItems, reviewLink, type Attempt } from "@/lib/review";
@@ -13,10 +15,11 @@ import { errorMessage } from "@/components/Notice";
 import { LIMITS, type RetryFeedback } from "@/lib/types";
 
 type Item = ReturnType<typeof reviewItems>[number];
-const filters = ["Needs practice", "Bookmarks", "Retried", "All"] as const;
+const filters = ["Needs practice", "Due today", "Bookmarks", "Retried", "All"] as const;
 type Filter = typeof filters[number];
 
 function rating(attempt: Attempt) {
+  if (attempt.tests) return attempt.score + "/100 · " + attempt.tests.passed + " of " + attempt.tests.total + " tests passed";
   if (attempt.feedback && !attempt.checked.length) return attempt.feedback.score + "/100 AI";
   return attempt.score + "/100 self-rated" + (attempt.feedback ? " · " + attempt.feedback.score + "/100 AI" : "");
 }
@@ -35,6 +38,7 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
   const lab = session.config.placement ? taskForQuestion(q.id) : undefined;
   const [draft, setDraft] = useState(lab?.starter ?? "");
   const [checking, setChecking] = useState(false);
+  const [grade, setGrade] = useState<Grade>();
   const [ticks, setTicks] = useState<number[]>([]);
   const router = useRouter();
   const [removing, remove] = useState(false);
@@ -45,6 +49,25 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
   const signals = q.signals.length ? q.signals : ["I addressed the question.", "I used an example.", "I explained the outcome."];
   const first = session.turns.find((t) => t.questionId === q.id && t.kind === "main");
   const last = note?.attempts?.[0];
+  const change = retryChange(note?.attempts ?? []);
+
+  function edit(text: string) {
+    setDraft(text);
+    setTicks([]);
+    setFeedback(undefined);
+    setGrade(undefined);
+    setMessage("");
+  }
+  async function review() {
+    setMessage("");
+    if (lab) {
+      setPending(true);
+      try { setGrade(await gradeCode(lab,draft)); }
+      catch { setMessage("Local tests unavailable. Check the practice files and try again."); return; }
+      finally { setPending(false); }
+    }
+    setChecking(true);
+  }
 
   async function assess() {
     if (pending || saving || feedback) return;
@@ -60,11 +83,14 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
   async function finish() {
     if (!draft.trim() || saving || pending) return;
     setSaving(true);
-    const attempt: Attempt = { text: draft, checked: ticks, feedback, date: Date.now(), score: Math.round(ticks.length * 100 / signals.length) };
+    const attempt: Attempt = { text:draft, checked:ticks, feedback, date:Date.now(),
+      tests:grade && {passed:grade.passed,total:grade.total},
+      score:grade ? percent(grade) : Math.round(ticks.length * 100 / signals.length) };
     try {
       await addAttempt(id, attempt);
       setMessage("Retry saved · " + rating(attempt) + ". Your original score stays the same.");
       setFeedback(undefined);
+      setGrade(undefined);
       setChecking(false);
       setDraft(lab?.starter ?? "");
       setTicks([]);
@@ -78,25 +104,27 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
     <h2>{q.question}</h2>
     <p className="field__help">{session.config.company || session.config.role} · {result?.assessed ? "Original " + result.score + "/100" + (session.config.selfReview ? " self-rated" : " AI") : "Unscored"}
       {last && " · Last retry " + rating(last)}</p>
-    {lab ? <LabEditor task={lab} source={draft} disabled={checking} onChange={setDraft} /> :
+    {change && <p className="field__help">Last two {change.kind === "tests" ? "test" : change.kind} scores · {change.from} → {change.to} out of 100
+      {change.delta ? " (" + (change.delta > 0 ? "+" : "") + change.delta + ")" : " (unchanged)"}</p>}
+    {lab ? <LabEditor task={lab} source={draft} disabled={checking || pending} onChange={edit} /> :
       <label className="field"><span className="field__label">New answer</span>
         <textarea className={q.answerFormat === "code" ? "input input--code" : "input"} value={draft} readOnly={checking} rows={6}
-          maxLength={q.answerFormat === "code" ? LIMITS.codeChars : LIMITS.answerChars} onChange={(e) => setDraft(e.target.value)} /></label>}
+          maxLength={q.answerFormat === "code" ? LIMITS.codeChars : LIMITS.answerChars} onChange={(e) => edit(e.target.value)} /></label>}
     <details className="lab-example"><summary>Show a hint</summary><p>{q.hint}</p></details>
     {checking ? <>
       {feedback ? <Feedback result={feedback} /> : <>
-        <p className="field__help">Optional AI review sends this question, skill, checklist and new answer to your selected provider. It may use your API quota. Code is reviewed without running it.</p>
+        <p className="field__help">Optional AI review sends this question, skill, checklist and new answer to your selected provider. It may use your API quota. The AI critique is separate from local test results.</p>
         <button className="btn" disabled={pending || saving} onClick={assess}>{pending ? "Reviewing…" : "Get AI feedback"}</button>
       </>}
-      <fieldset className="retry-check"><legend>What did your new answer cover?</legend>
+      {grade ? <p role="status">Local score · {percent(grade)}/100 · {grade.passed} of {grade.total} tests passed. {grade.error}</p> : <fieldset className="retry-check"><legend>What did your new answer cover?</legend>
         {signals.map((signal, i) => <label key={i}><input type="checkbox" checked={ticks.includes(i)}
           onChange={() => setTicks((a) => a.includes(i) ? a.filter((n) => n !== i) : [...a, i])} />{signal}</label>)}
-      </fieldset>
+      </fieldset>}
       <div className="btn-row">
         <button className="btn btn--primary" disabled={saving || pending} onClick={finish}>Save retry</button>
         <button className="btn" disabled={saving || pending} onClick={() => { setFeedback(undefined); setChecking(false); setMessage(""); }}>Edit answer</button>
       </div>
-    </> : <button className="btn btn--primary" disabled={!draft.trim() || draft === lab?.starter} onClick={() => { setChecking(true); setMessage(""); }}>Review new answer</button>}
+    </> : <button className="btn btn--primary" disabled={pending || !draft.trim() || draft === lab?.starter} onClick={() => void review()}>{pending ? "Checking code…" : "Review new answer"}</button>}
     {message && <p role="status">{message}</p>}
     {!checking && last?.feedback && <Feedback result={last.feedback} />}
     {(first || last) && <details className="lab-example" open={checking}>
@@ -124,7 +152,8 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
 export function ReviewQueue() {
   const params = useSearchParams();
   const id = params.get("item");
-  const [filter, setFilter] = useState<Filter>(params.get("filter") === "saved" ? "Bookmarks" : "Needs practice");
+  const [filter, setFilter] = useState<Filter>(params.get("filter") === "saved" ? "Bookmarks" : params.get("filter") === "due" ? "Due today" : "Needs practice");
+  const [now, setNow] = useState(0);
   const [items, setItems] = useState<Item[]>();
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -137,7 +166,7 @@ export function ReviewQueue() {
   useEffect(() => {
     let live = true;
     Promise.all([listSessions(), getNotes()]).then(([sessions, notes]) => {
-      if (live) setItems(reviewItems(sessions, notes));
+      if (live) { setItems(reviewItems(sessions, notes)); setNow(Date.now()); }
     }).catch(() => { if (live) setError(true); });
     return () => { live = false; };
   }, [revision]);
@@ -147,6 +176,7 @@ export function ReviewQueue() {
   const selected = items.find((item) => item.id === id);
   const rows = items.filter(({ note, weak, q, session }) => {
     const match = [q.question, q.competency, session.config.role, session.config.company].join(" ").toLowerCase().includes(query.toLowerCase().trim());
+    if (filter === "Due today") return match && (note?.attempts?.length ? nextReview(note.attempts) <= now : weak || note?.saved);
     return match && (filter === "All" || (filter === "Bookmarks" ? note?.saved : filter === "Retried" ? note?.attempts?.length : weak));
   });
   if (id) return <div className="review-focus">
@@ -162,12 +192,14 @@ export function ReviewQueue() {
       </select>
       <input type="search" className="input" aria-label="Search questions" placeholder="Search by question, skill or company" value={query} onChange={(e) => setQuery(e.target.value)} />
     </div>
-    {!rows.length && <p role="status">{query ? "No matches. Try another skill." : filter === "Bookmarks" ? "Use Bookmark during an interview or in your report." : "No questions in this list yet. Try a placement round or switch lists."}</p>}
+    {filter === "Due today" && <p className="field__help">New bookmarks and weak answers appear here. Come back tomorrow after a score below 70. Consecutive scores of 70 or higher extend the interval to 3, 7 and then 14 days.</p>}
+    {!rows.length && <p role="status">{query ? "No matches. Try another skill." : filter === "Due today" ? "You’re caught up for today." : filter === "Bookmarks" ? "Use Bookmark during an interview or in your report." : "No questions in this list yet. Try a placement round or switch lists."}</p>}
     {rows.map(({id, q, session, result, note}) => <article key={id} className="review-row">
       <div><span className="lab-eyebrow">{session.config.company || session.config.role} · {q.competency}</span>
         <h3><Link href={reviewLink(id)}>{q.question}</Link></h3>
         <p className="field__help">{result?.assessed ? "Original " + result.score + "/100" : "Unscored"}
-          {note?.attempts?.length ? " · Retry " + rating(note.attempts[0]) : ""}</p></div>
+          {note?.attempts?.length ? " · Retry " + rating(note.attempts[0]) +
+            (nextReview(note.attempts) <= now ? " · Due today" : " · Next review " + new Date(nextReview(note.attempts)).toLocaleDateString()) : ""}</p></div>
       <div className="btn-row"><Bookmark key={String(note?.saved)} id={id} onChange={refresh}/><Link className="btn" href={reviewLink(id)}>Retry</Link></div>
     </article>)}
   </section>;
