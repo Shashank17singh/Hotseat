@@ -1,10 +1,12 @@
 "use client";
 
+import { addMissing } from "./import-rows";
 import { clearSolutions } from "./lab-drafts";
 import { clearRounds } from "./offline-draft";
-import { scoped } from "./identity";
+import { clearAnswerDrafts } from "./answer-drafts";
+import { sameSpace, scoped } from "./identity";
 import { clearNotes, removeNotes } from "./review";
-import { clear, createStore, del, entries, get, set } from "idb-keyval";
+import { clear, createStore, del, entries, get, set, update } from "idb-keyval";
 import { currentCode, disconnect, eraseCloud, flushProgress, scheduleSync } from "./sync";
 import { interviewSummary, courseSummary, recentSummaries } from "./summaries";
 import { clearVoice } from "./india-voice";
@@ -135,12 +137,37 @@ export async function pastInterviewContext(role: string, selfReview = false) {
   }
 }
 
-export async function saveSession(session: Session) {
-  await set(session.id, session, sessions);
-  if (!currentCode()) return;
-  if (session.status === "complete" && session.report) scheduleSync(session.id, "interview");
+export class SessionConflict extends Error {}
+
+// A create expects no row. An edit expects exactly the version that was read.
+// The check and put run in one IndexedDB transaction, including across tabs.
+export async function saveSession(session: Session, expected = session.localRevision) {
+  const revision = crypto.randomUUID();
+  await update<Session>(session.id, current => {
+    if (!sameSpace() || (current ? current.localRevision ?? "legacy" : undefined) !== expected ||
+        (current && current.status === "complete" && session.status !== "complete"))
+      throw new SessionConflict("Interview changed or was deleted in another tab.");
+    return {...session,localRevision:revision};
+  },sessions);
+  if (currentCode() && session.status === "complete" && session.report) scheduleSync(session.id, "interview");
+  return revision;
 }
-export const loadSession = (id: string) => get<Session>(id, sessions);
+
+// Queue this editor's own saves so rapid keystrokes never race one another.
+export function sessionWriter(initial: Session) {
+  let expected = initial.localRevision;
+  let queue = Promise.resolve();
+  return (next: Session) => {
+    const saving = queue.then(async () => { expected = await saveSession(next,expected); });
+    queue = saving.catch(() => undefined);
+    return saving;
+  };
+}
+
+export async function loadSession(id: string) {
+  const row = await get<Session>(id,sessions);
+  return row ? {...row,localRevision:row.localRevision ?? "legacy"} : undefined;
+}
 
 export async function listSessions() {
   const all = await entries<string, Session>(sessions);
@@ -163,8 +190,18 @@ export async function recordingUsage() {
 export const clearRecordings = () => clear(clips);
 
 export async function deleteSession(session: Session) {
+  await sessions("readwrite", db => new Promise<void>((resolve,reject) => {
+    const tx = db.transaction;
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new SessionConflict());
+    const request = db.get(session.id);
+    request.onsuccess = () => {
+      if (!sameSpace() || request.result?.localRevision !== session.localRevision) return tx.abort();
+      db.delete(session.id);
+    };
+  }));
+  clearAnswerDrafts(session.id);
   await removeNotes(session);
-  await del(session.id, sessions);
   if (session.report) scheduleSync(session.id, "delete");
   const turns = [...session.turns];
   if (session.conversation) {
@@ -233,6 +270,7 @@ export async function deleteEverything(localOnly = false) {
     clear(sessions), clear(clips), clear(courses), clearNotes(), clearVoice(), clearRounds(),
     Promise.resolve().then(() => {
       clearSolutions();
+      clearAnswerDrafts();
       localStorage.removeItem(SETTINGS_KEY);
       localStorage.removeItem(PROVIDER_KEY);
       sessionStorage.removeItem(PERSONAL_KEY);
@@ -245,3 +283,9 @@ export async function deleteEverything(localOnly = false) {
 }
 
 export const recordedClips = () => entries<string, Blob>(clips);
+
+// Import locally. Normal save methods also enqueue cloud writes.
+export const restoreInterviews = (rows:Session[]) =>
+  addMissing<Session>(sessions,rows.map(s=>[s.id,{...s,localRevision:crypto.randomUUID()}]));
+export const restoreCourses = (rows:Course[]) => addMissing<Course>(courses,rows.map(c=>[c.id,c]));
+export const restoreRecordings = (rows:[string,Blob][]) => addMissing(clips,rows);

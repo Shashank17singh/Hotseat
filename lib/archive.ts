@@ -1,6 +1,7 @@
 "use client";
 
 import JSZip from "jszip";
+import { answerDrafts } from "./answer-drafts";
 import { account, sameSpace } from "./identity";
 import { playgroundDrafts } from "./lab-drafts";
 import { readRounds } from "./offline-draft";
@@ -30,13 +31,13 @@ export async function profileArchive(includeRecordings: boolean, includeCloud: b
     settings:{ voiceURI:settings.voiceURI, speechRate:settings.speechRate, speakQuestions:settings.speakQuestions,
       showSubtitles:settings.showSubtitles, recordVideo:settings.recordVideo, cameraPresence:settings.cameraPresence,
       suggestFocusSkills:settings.suggestFocusSkills, reviewSync:reviewsEnabled() },
-    sessions, courses, reviews:[...notes], offlineDrafts:drafts, playgroundDrafts:playgroundDrafts(), synced, recordings:files,
+    sessions, courses, reviews:[...notes], answerDrafts:answerDrafts(), offlineDrafts:drafts, playgroundDrafts:playgroundDrafts(), synced, recordings:files,
   };
   zip.file("hotseat.json", JSON.stringify(profile, null, 2));
   zip.file("README.txt", "Hotseat personal export\n\nOpen hotseat.json in a text editor. It contains private practice data. Keep it safe.\n" +
     "Recordings are linked to interview and turn IDs in the recordings list.\n" +
     "Sessions, courses and reviews are from this browser profile. The synced field, if present, is the last saved cloud copy.\n" +
-    "Credentials and temporary setup forms are excluded. This is an export for reading, not a restore file.\n");
+    "Credentials and temporary setup forms are excluded. Use Settings → Restore my data to add missing local records. Settings, accounts and synced copies are excluded from restore.\n");
   const output = await zip.generateAsync({type:"blob",compression:"DEFLATE"});
   if (!sameSpace() || currentCode() !== before) throw Error("Profile changed. Retry the export.");
   return output;

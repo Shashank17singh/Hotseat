@@ -83,7 +83,7 @@ test("deadline survives reload, submits the last draft and uses tests instead of
   await expect(page.locator(".self-check")).toHaveCount(0);
   await button(page,"Save self-assessment").click();
   await expect(page.getByTestId("overall")).toContainText("0");
-  await expect(page.getByText("0 of 5 tests passed.")).toBeVisible();
+  await expect(page.getByText("0 of 10 tests passed.")).toBeVisible();
   await page.goto("/history");
   await page.getByLabel("Company breakdown").selectOption("hcltech");
   await expect(page.getByRole("link",{name:"Practise this track"})).toHaveAttribute("href","/practice?company=hcltech");

@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { Bookmark } from "@/components/Bookmark";
 import { LabEditor } from "@/components/LabEditor";
 import { nextReview, retryChange } from "@/lib/revision";
+import { readAnswerDraft, retryKey, writeAnswerDraft } from "@/lib/answer-drafts";
 import { gradeCode, percent, type Grade } from "@/lib/grading";
 import { taskForQuestion } from "@/lib/lab";
 import { listSessions } from "@/lib/storage";
@@ -16,7 +17,7 @@ import { LIMITS, type RetryFeedback } from "@/lib/types";
 
 type Item = ReturnType<typeof reviewItems>[number];
 const filters = ["Needs practice", "Due today", "Bookmarks", "Retried", "All"] as const;
-type Filter = typeof filters[number];
+const filterKeys = ["","due","saved","retried","all"];
 
 function rating(attempt: Attempt) {
   if (attempt.tests) return attempt.score + "/100 · " + attempt.tests.passed + " of " + attempt.tests.total + " tests passed";
@@ -36,10 +37,12 @@ function Feedback({ result }: { result: RetryFeedback }) {
 function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
   const { id, q, number, session, note, result } = item;
   const lab = session.config.placement ? taskForQuestion(q.id) : undefined;
-  const [draft, setDraft] = useState(lab?.starter ?? "");
+  const [restored] = useState(() => readAnswerDraft(retryKey(id), {text:lab?.starter ?? "",ticks:[] as number[]}));
+  const [draft, setDraft] = useState(restored.text);
+  const [stored,setStored] = useState(true);
   const [checking, setChecking] = useState(false);
   const [grade, setGrade] = useState<Grade>();
-  const [ticks, setTicks] = useState<number[]>([]);
+  const [ticks, setTicks] = useState(restored.ticks);
   const router = useRouter();
   const [removing, remove] = useState(false);
   const [message, setMessage] = useState("");
@@ -53,6 +56,7 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
 
   function edit(text: string) {
     setDraft(text);
+    setStored(writeAnswerDraft(retryKey(id), {text,ticks:[]}));
     setTicks([]);
     setFeedback(undefined);
     setGrade(undefined);
@@ -88,6 +92,7 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
       score:grade ? percent(grade) : Math.round(ticks.length * 100 / signals.length) };
     try {
       await addAttempt(id, attempt);
+      writeAnswerDraft(retryKey(id));
       setMessage("Retry saved · " + rating(attempt) + ". Your original score stays the same.");
       setFeedback(undefined);
       setGrade(undefined);
@@ -118,13 +123,18 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
       </>}
       {grade ? <p role="status">Local score · {percent(grade)}/100 · {grade.passed} of {grade.total} tests passed. {grade.error}</p> : <fieldset className="retry-check"><legend>What did your new answer cover?</legend>
         {signals.map((signal, i) => <label key={i}><input type="checkbox" checked={ticks.includes(i)}
-          onChange={() => setTicks((a) => a.includes(i) ? a.filter((n) => n !== i) : [...a, i])} />{signal}</label>)}
+          onChange={() => {
+            const next = ticks.includes(i) ? ticks.filter(n => n !== i) : [...ticks,i];
+            setStored(writeAnswerDraft(retryKey(id),{text:draft,ticks:next}));
+            setTicks(next);
+          }} />{signal}</label>)}
       </fieldset>}
       <div className="btn-row">
         <button className="btn btn--primary" disabled={saving || pending} onClick={finish}>Save retry</button>
         <button className="btn" disabled={saving || pending} onClick={() => { setFeedback(undefined); setChecking(false); setMessage(""); }}>Edit answer</button>
       </div>
     </> : <button className="btn btn--primary" disabled={pending || !draft.trim() || draft === lab?.starter} onClick={() => void review()}>{pending ? "Checking code…" : "Review new answer"}</button>}
+    {!stored && <p role="alert">Could not save your draft. Keep the tab open.</p>}
     {message && <p role="status">{message}</p>}
     {!checking && last?.feedback && <Feedback result={last.feedback} />}
     {(first || last) && <details className="lab-example" open={checking}>
@@ -138,7 +148,7 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
         <p>Remove this bookmark and all retries? The original interview stays intact. Enabled devices will sync this change.</p>
         <button className="btn btn--danger" disabled={saving} onClick={async () => {
           setSaving(true);
-          try { await deleteReview(id); refresh(); router.replace("/practice?mode=review&filter=saved"); }
+          try { await deleteReview(id); writeAnswerDraft(retryKey(id)); refresh(); router.replace("/practice?mode=review&filter=saved"); }
           catch { setMessage("Could not remove the review."); }
           finally { setSaving(false); }
         }}>Confirm removal</button>
@@ -152,7 +162,10 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
 export function ReviewQueue() {
   const params = useSearchParams();
   const id = params.get("item");
-  const [filter, setFilter] = useState<Filter>(params.get("filter") === "saved" ? "Bookmarks" : params.get("filter") === "due" ? "Due today" : "Needs practice");
+  const router = useRouter();
+  const filterIndex = Math.max(0,filterKeys.indexOf(params.get("filter") ?? ""));
+  const filter = filters[filterIndex];
+  const suffix = filterIndex ? "&filter="+filterKeys[filterIndex] : "";
   const [now, setNow] = useState(0);
   const [items, setItems] = useState<Item[]>();
   const [error, setError] = useState(false);
@@ -180,14 +193,17 @@ export function ReviewQueue() {
     return match && (filter === "All" || (filter === "Bookmarks" ? note?.saved : filter === "Retried" ? note?.attempts?.length : weak));
   });
   if (id) return <div className="review-focus">
-    <Link href="/practice?mode=review" className="textlink">← Review list</Link>
+    <Link href={"/practice?mode=review" + suffix} className="textlink">← Review list</Link>
     {selected ? <Retry key={id} item={selected} refresh={refresh} /> : <p role="status">This question is no longer saved on this device.</p>}
   </div>;
   return <section className="review-focus">
     <h2>Review questions</h2>
     <p className="section__note">Revisit skipped answers and original scores below 70. The five latest retries per question are saved here. Enable review sync in Settings to share them across your devices.</p>
     <div className="review-filters">
-      <select className="input" value={filter} aria-label="Review list" onChange={(e) => setFilter(e.target.value as Filter)}>
+      <select className="input" value={filter} aria-label="Review list" onChange={(e) => {
+        const key = filterKeys[e.target.selectedIndex];
+        router.replace("/practice?mode=review"+(key?"&filter="+key:""),{scroll:false});
+      }}>
         {filters.map((f) => <option key={f}>{f}</option>)}
       </select>
       <input type="search" className="input" aria-label="Search questions" placeholder="Search by question, skill or company" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -196,11 +212,11 @@ export function ReviewQueue() {
     {!rows.length && <p role="status">{query ? "No matches. Try another skill." : filter === "Due today" ? "You’re caught up for today." : filter === "Bookmarks" ? "Use Bookmark during an interview or in your report." : "No questions in this list yet. Try a placement round or switch lists."}</p>}
     {rows.map(({id, q, session, result, note}) => <article key={id} className="review-row">
       <div><span className="lab-eyebrow">{session.config.company || session.config.role} · {q.competency}</span>
-        <h3><Link href={reviewLink(id)}>{q.question}</Link></h3>
+        <h3><Link href={reviewLink(id)+suffix}>{q.question}</Link></h3>
         <p className="field__help">{result?.assessed ? "Original " + result.score + "/100" : "Unscored"}
           {note?.attempts?.length ? " · Retry " + rating(note.attempts[0]) +
             (nextReview(note.attempts) <= now ? " · Due today" : " · Next review " + new Date(nextReview(note.attempts)).toLocaleDateString()) : ""}</p></div>
-      <div className="btn-row"><Bookmark key={String(note?.saved)} id={id} onChange={refresh}/><Link className="btn" href={reviewLink(id)}>Retry</Link></div>
+      <div className="btn-row"><Bookmark key={String(note?.saved)} id={id} onChange={refresh}/><Link className="btn" href={reviewLink(id)+suffix}>Retry</Link></div>
     </article>)}
   </section>;
 }

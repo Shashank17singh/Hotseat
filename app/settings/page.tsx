@@ -3,6 +3,7 @@
 import { account } from "@/lib/identity";
 import { AccountPanel, SyncHealth } from "./Account";
 import { ReviewSync } from "./ReviewSync";
+import { RestoreProfile } from "./RestoreProfile";
 import { ExportProfile } from "./ExportProfile";
 import { Install } from "@/components/Install";
 import { useEffect, useState } from "react";
@@ -14,6 +15,7 @@ import { SyncSettings } from "./SyncSettings";
 import { ProviderSettings } from "./ProviderSettings";
 
 export default function SettingsPage() {
+  const [restoring,setRestoring] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [deviceOnly, setDeviceOnly] = useState(false);
@@ -74,8 +76,8 @@ export default function SettingsPage() {
       <main id="main" className="page page--narrow">
         <div className="page__head"><h1>Settings</h1></div>
 
-        <AccountPanel disabled={deletion === "busy"} />
-        <ProviderSettings key={deletion === "done" ? "cleared" : "active"} disabled={deletion === "busy"} />
+        <AccountPanel disabled={restoring || deletion === "busy"} />
+        <ProviderSettings key={deletion === "done" ? "cleared" : "active"} disabled={restoring || deletion === "busy"} />
 
         <section className="section" aria-labelledby="voice-head">
           <h2 id="voice-head">Interviewer voice</h2>
@@ -91,7 +93,7 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {!signedIn && <SyncSettings key={deletion === "done" ? "sync-cleared" : "sync-active"} disabled={deletion === "busy"} />}
+        {!signedIn && <SyncSettings key={deletion === "done" ? "sync-cleared" : "sync-active"} disabled={restoring || deletion === "busy"} />}
         {signedIn && <ReviewSync />}
         <SyncHealth />
         <Install />
@@ -114,7 +116,7 @@ export default function SettingsPage() {
           <p className="section__note" role="status">{usage === undefined ? "Checking storage…" : usage === null ? "Could not read recording storage." :
             usage.count ? `${usage.count} recording${usage.count === 1 ? "" : "s"} using ${Math.max(1, Math.round(usage.bytes / 1024)).toLocaleString()} KB in this browser.` : "No recordings saved in this browser."}</p>
           {usage && usage.count > 0 && (clearClips === "idle"
-            ? <button type="button" className="btn btn--danger" onClick={() => setClearClips("confirm")}>Delete recordings only</button>
+            ? <button type="button" className="btn btn--danger" disabled={restoring} onClick={() => setClearClips("confirm")}>Delete recordings only</button>
             : <div className="btn-row">
                 <p>Remove every replay permanently? Reports, transcripts and scores will stay.</p>
                 <button type="button" className="btn btn--danger" disabled={clearClips === "busy"} onClick={() => void removeRecordings()}>Confirm recording deletion</button>
@@ -123,7 +125,9 @@ export default function SettingsPage() {
               </div>)}
         </section>
 
-        <ExportProfile disabled={deletion === "busy"} />
+        <ExportProfile disabled={restoring || deletion === "busy"} />
+        <RestoreProfile key={deletion === "busy" ? "deleting" : "profile"} disabled={deletion === "busy" || clearClips === "busy"}
+          onBusy={setRestoring} onDone={()=>{setDeletion("idle");recordingUsage().then(setUsage,()=>setUsage(null));}} />
         <section className="section" aria-labelledby="data-head">
           <h2 id="data-head">Where your data goes</h2>
           <ul className="list">
@@ -142,12 +146,12 @@ export default function SettingsPage() {
                 <span>{signedIn ? "Delete everything permanently deletes your Hotseat account, its synced summaries and reviews, and this profile’s local data. Other devices retain local files. Device only clears this profile here and signs out. Guest data is separate." : "Delete everything removes local data and any connected cloud copy. Device only clears this browser and disconnects it. Save your sync code first to keep access to the cloud copy."}</span>
                 {signedIn && <label className="field">Type {account()?.username} to confirm permanent account deletion
                   <input className="input" autoComplete="off" spellCheck={false} value={confirmName} onChange={e => setConfirmName(e.target.value)} /></label>}
-                <button type="button" className="btn btn--danger" disabled={deletion === "busy" || (signedIn && (!account() || confirmName.trim().toLowerCase() !== account()?.username))} onClick={() => void wipe()}>Delete everything</button>
-                <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => void wipe(true)}>Delete on this device only</button>
-                <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => setConfirmDelete(false)}>Keep them</button>
+                <button type="button" className="btn btn--danger" disabled={restoring || deletion === "busy" || (signedIn && (!account() || confirmName.trim().toLowerCase() !== account()?.username))} onClick={() => void wipe()}>Delete everything</button>
+                <button type="button" className="btn" disabled={restoring || deletion === "busy"} onClick={() => void wipe(true)}>Delete on this device only</button>
+                <button type="button" className="btn" disabled={restoring || deletion === "busy"} onClick={() => setConfirmDelete(false)}>Keep them</button>
               </>
             ) : (
-              <button type="button" className="btn btn--danger" onClick={() => { setDeletion("idle"); setConfirmName(""); setConfirmDelete(true); }}>Delete all my data</button>
+              <button type="button" className="btn btn--danger" disabled={restoring} onClick={() => { setDeletion("idle"); setConfirmName(""); setConfirmDelete(true); }}>Delete all my data</button>
             )}
           </div>
           {deletion === "done" && <p className="field__help" role="status" style={{ marginTop: "var(--space-xs)" }}>{deviceOnly ? "Local practice removed. Any cloud copy is unchanged." : "All interviews, recordings and courses were deleted."} Settings, saved API key and setup draft cleared.</p>}

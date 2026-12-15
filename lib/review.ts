@@ -1,3 +1,4 @@
+import { addMissing } from "./import-rows";
 import { account, sameSpace, scoped } from "./identity";
 import { clear, createStore, entries, get, update } from "idb-keyval";
 import { mergeNote, type Attempt, type PracticeNote, type ReviewRows } from "./review-data";
@@ -82,3 +83,5 @@ export async function synchronizeNotes(sessions: Session[]) {
   await Promise.all(result.map(([id, remote]) => update<PracticeNote>(id, current => mergeNote(remote, current ?? remote), store)));
   window.dispatchEvent(new Event("hotseat-reviews-updated"));
 }
+
+export const restoreReviews = (rows:ReviewRows) => addMissing(store,rows);

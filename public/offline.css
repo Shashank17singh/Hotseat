@@ -35,3 +35,6 @@ details{margin:12px 0}
 .round-timer{display:block;font-variant-numeric:tabular-nums;color:#86d8ff}
 .round-timer[data-urgent=true]{color:#fca5a5}
 .field__help{display:block;font-size:.91rem}
+.strict-choice {display:flex; align-items:flex-start; gap:12px; padding:14px; border:1px solid currentColor; border-radius:14px; cursor:pointer}
+.strict-choice input {width:20px; height:20px; margin-top:2px; flex:none}
+.strict-choice small {display:block; font-weight:400; margin-top:5px; line-height:1.5}

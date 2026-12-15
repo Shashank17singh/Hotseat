@@ -19,7 +19,7 @@ const note = z.object({
 export type Attempt = z.infer<typeof attempt>;
 export type PracticeNote = z.infer<typeof note>;
 export type ReviewRows = [string, PracticeNote][];
-const reviewsSchema = z.array(z.tuple([z.string().min(1).max(160), note]));
+export const reviewsSchema = z.array(z.tuple([z.string().min(1).max(160), note]));
 const packed = z.object({ format: z.literal(2), rows: summariesSchema, reviews: reviewsSchema });
 
 export function mergeNote(left: PracticeNote, right: PracticeNote): PracticeNote {

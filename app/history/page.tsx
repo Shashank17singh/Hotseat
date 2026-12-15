@@ -6,7 +6,7 @@ import { HeatCurve } from "@/components/HeatCurve";
 import { TopBar } from "@/components/TopBar";
 import { DIFFICULTIES, difficultyOf, labelOf, INTERVIEW_TYPES } from "@/lib/catalog";
 import { heatStep } from "@/lib/score";
-import { deleteSession, listSessions } from "@/lib/storage";
+import { deleteSession, listSessions, SessionConflict } from "@/lib/storage";
 import type { Session } from "@/lib/types";
 import { currentCode, lastSyncIssue, syncedProgress } from "@/lib/sync";
 import type { Summary } from "@/lib/summaries";
@@ -36,7 +36,7 @@ export default function HistoryPage() {
 
   async function remove(session: Session) {
     try { await deleteSession(session); }
-    catch { setIssue("Could not delete this interview. Check sync and browser storage, then retry."); return; }
+    catch (err) { setIssue(err instanceof SessionConflict ? "This interview changed in another tab. Reload History before deleting it." : "Could not delete this interview. Check sync and browser storage, then retry."); return; }
     setSynced((rows) => rows?.filter((s) => s.id !== session.id) ?? null);
     setIssue("");
     setConfirming(null);
@@ -127,7 +127,7 @@ export default function HistoryPage() {
                       {session.config.company && <p className="field__help">{session.config.company}</p>}
                       {session.config.selfReview && <p className="field__help">Self-rated</p>}
                     </td>
-                    <td className="hide-narrow">{session.config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, session.config.type)}</td>
+                    <td className="hide-narrow">{session.defence ? "Résumé defence" : session.config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, session.config.type)}</td>
                     <td><span className="scorecell"><span className={`heat-key heat-${difficulty.heat}`} />{difficulty.label}</span></td>
                     <td>
                       {session.report ? (
