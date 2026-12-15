@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { sampleDb, type Cell, type Task } from "@/lib/lab";
+import { isRemote, languages, runRemote } from "@/lib/remote-lab";
 import { LIMITS } from "@/lib/types";
 
 type Result = { actual: Cell[][] | string; columns?: string[]; passed: boolean };
@@ -14,8 +15,13 @@ export function LabEditor({ task, source, onChange, inRoom = false, disabled = f
   const [error, setError] = useState("");
   const active = useRef<Worker | null>(null);
   const timer = useRef<number>(0);
+  const remote = isRemote(task.language);
+  const [consent, setConsent] = useState(false);
+  const controller = useRef<AbortController | null>(null);
   const sql = task.language === "sql";
   useEffect(() => () => {
+    controller.current?.abort();
+    controller.current = null;
     active.current?.terminate();
     window.clearTimeout(timer.current);
   }, []);
@@ -27,6 +33,8 @@ export function LabEditor({ task, source, onChange, inRoom = false, disabled = f
   }
 
   function stop(message = "") {
+    controller.current?.abort();
+    controller.current = null;
     active.current?.terminate();
     active.current = null;
     window.clearTimeout(timer.current);
@@ -35,10 +43,23 @@ export function LabEditor({ task, source, onChange, inRoom = false, disabled = f
   }
 
   function run() {
-    if (active.current || !source.trim()) return;
+    if (active.current || controller.current || !source.trim() || (remote && !consent)) return;
     setRunning(true);
     setResults([]);
     setError("");
+    if (remote) {
+      const current = new AbortController();
+      controller.current = current;
+      timer.current = window.setTimeout(() => stop("Wandbox took too long. Try again later."), 45000);
+      void runRemote(task, source, current.signal).then(rows => {
+        if (controller.current !== current) return;
+        setResults(rows);
+        stop();
+      }).catch(error => {
+        if (controller.current === current) stop(error.message || "Could not run this solution.");
+      });
+      return;
+    }
     const fail = () => stop("Could not load the local runner. Check your connection and retry.");
     try {
       const worker = new Worker("/lab/v1/" + task.language + ".js", { type: "module" });
@@ -61,7 +82,7 @@ export function LabEditor({ task, source, onChange, inRoom = false, disabled = f
 
   return <div className="lab-editor">
     <div className="lab-heading">
-      <label className="field__label" htmlFor="code">{inRoom ? "Your code" : "Solution"} · {sql ? "SQLite" : "JavaScript"}</label>
+      <label className="field__label" htmlFor="code">{inRoom ? "Your code" : "Solution"} · {languages[task.language]}</label>
       {(!source || !inRoom) && <button type="button" className="textlink" disabled={running || disabled || source === task.starter}
         onClick={() => change(task.starter)}>{source ? "Reset code" : "Use starter code"}</button>}
     </div>
@@ -72,11 +93,15 @@ export function LabEditor({ task, source, onChange, inRoom = false, disabled = f
     </div>}
     <textarea id="code" className="input input--code" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
       disabled={running || disabled} maxLength={LIMITS.codeChars} value={source} placeholder={task.starter} onChange={(event) => change(event.target.value)} />
+    {remote && <label className="lab-consent">
+      <input type="checkbox" checked={consent} disabled={running || disabled} onChange={e => setConsent(e.target.checked)} />
+      <span>Allow this browser to send my code and test cases to Wandbox when I run it. Leave out secrets and personal details.</span>
+    </label>}
     <div className="btn-row">
-      {running ? <button type="button" className="btn" onClick={() => stop("Run stopped.")}>Stop run</button> :
-        <button type="button" className="btn btn--primary" onClick={run} disabled={!source.trim() || disabled}>{sql ? "Run query" : "Run tests"}</button>}
-      <span role="status" className="field__help">{running ? "Running locally…" : results.length ?
-        results.filter((r) => r.passed).length + " of " + results.length + " passed" : "Runs in this browser"}</span>
+      {running ? <button type="button" className="btn" onClick={() => stop(remote ? "Stopped waiting. The submitted run may still finish." : "Run stopped.")}>Stop run</button> :
+        <button type="button" className="btn btn--primary" onClick={run} disabled={!source.trim() || disabled || (remote && !consent)}>{remote ? "Run on Wandbox" : sql ? "Run query" : "Run tests"}</button>}
+      <span role="status" className="field__help">{running ? (remote ? "Running on Wandbox…" : "Running locally…") : results.length ?
+        results.filter((r) => r.passed).length + " of " + results.length + " passed" : remote ? "External runner" : "Runs in this browser"}</span>
     </div>
     {error && <p role="alert" className="notice">{error}</p>}
     {results.length > 0 && <div className="lab-results">

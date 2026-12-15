@@ -6,6 +6,7 @@ import { account, type Account as Profile } from "@/lib/identity";
 import { retryProgress, writePersonalKey } from "@/lib/storage";
 import { currentCode, disconnect, lastSyncIssue, signIn, syncChanged, syncedProgress } from "@/lib/sync";
 import { errorMessage } from "@/components/Notice";
+import { Recovery } from "./Recovery";
 
 export function AccountPanel({ disabled }: { disabled: boolean }) {
   const [user, setUser] = useState<Profile | null>(null);
@@ -72,6 +73,7 @@ export function AccountPanel({ disabled }: { disabled: boolean }) {
         <button className="btn" disabled={locked} onClick={() => void refreshStatus()}>Check sync</button>
         <button className="btn" disabled={locked} onClick={() => void refreshStatus(true)}>Sign out</button>
       </div>
+      <Recovery key={user.space} signedIn locked={locked} setBusy={setBusy} />
       {leave && <div className="notice">Some updates are waiting to sync. Signing out now clears the pending changes from the queue.
         <button className="btn" onClick={leaveDevice}>Sign out anyway</button>
         <button className="btn" onClick={() => setLeave(false)}>Stay signed in</button></div>}
@@ -87,12 +89,13 @@ export function AccountPanel({ disabled }: { disabled: boolean }) {
           {create && <span className="field__help">3–32 letters, numbers or underscores</span>}</label>
         <label className="field">Password<input className="input" type="password" name="password" required autoComplete={create ? "new-password" : "current-password"} minLength={12} maxLength={128} /></label>
         {create && <label className="field">Confirm password<input className="input" type="password" name="confirm" required autoComplete="new-password" maxLength={128} /></label>}
-        <p className="field__help">{create && "Choose at least 12 characters. Keep your password safe. It cannot be reset. "}Stay signed in on a trusted device only. Signing in enables encrypted summary sync.</p>
+        <p className="field__help">{create && "Choose at least 12 characters. After signing in, create a recovery code here in Settings. "}Stay signed in on a trusted device only. Signing in enables encrypted summary sync.</p>
         <div className="btn-row">
           <button className="btn btn--primary" disabled={locked}>{create ? "Create my account" : "Sign in to Hotseat"}</button>
           <Link href="/practice" className="textlink">Continue as guest</Link>
         </div>
       </form>
+      {!create && <Recovery signedIn={false} locked={locked} setBusy={setBusy} />}
     </>}
     {(busy || status) && <p role="status" className="field__help">{busy ? "Please wait…" : status}</p>}
     {error && <p role="alert" className="notice">{error}</p>}

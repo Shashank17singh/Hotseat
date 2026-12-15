@@ -124,6 +124,8 @@ export default function SettingsPage() {
             <li>Video stays in this browser and is never uploaded.</li>
             <li>Guided practice uses self-ratings and skips AI requests. Optional voice rehearsal uses your browser’s caption service.</li>
             <li>AI interviews send text to the configured model. Groq transcription sends answer audio to Groq. Gemini, OpenAI and Claude receive text only. You can use browser captions or type.</li>
+            <li>Optional AI retry feedback sends your question, skill, checklist and new answer to the selected provider.</li>
+            <li>JavaScript and SQL run locally. Running Python, Java or C++ sends your source code and tests to Wandbox after you opt in.</li>
             <li>To fact-check a lesson, only the skill&apos;s name, such as FastAPI, is sent to Context7 to find its documentation.</li>
             <li>In Chrome and Edge, live captions are processed by your browser&apos;s speech service.</li>
             <li>Full reports and lessons stay in this browser. Optional sync stores encrypted progress summaries in Supabase.</li>

@@ -3,6 +3,7 @@ import type { Task } from "./llm";
 // Scripted replies for LLM_PROVIDER=mock, used by the test suites and for running the UI without a key.
 export function mockCompletion(task: Task, user: string): unknown {
   switch (task) {
+    case "retry": return { score: 72, strength: "You gave a concrete approach.", improvement: "Explain an edge case.", example: "I would check an empty input first." };
     case "profile":
       return {
         name: "Test Candidate",

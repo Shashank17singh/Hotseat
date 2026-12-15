@@ -5,7 +5,7 @@ import { AI_PROVIDERS, keyProblem, PROVIDER_HEADER } from "./ai-access";
 import type { ConnectionResult } from "./ai-access";
 import type {
   ApiErrorBody, CheckRequest, CheckResult, CourseOutline, CourseRequest, InterviewConfig, InterviewPlan, Lesson, LessonRequest, Report, ReportRequest,
-  ResumeProfile, Transcription, TurnReply, TurnRequest,
+  ResumeProfile, RetryRequest, RetryFeedback, Transcription, TurnReply, TurnRequest,
 } from "./types";
 
 export class RequestError extends Error {
@@ -89,3 +89,6 @@ export function transcribeAudio(blob: Blob, signal?: AbortSignal) {
   form.set("audio", new File([blob], `answer.${suffix}`, { type: blob.type || "audio/webm" }));
   return request<Transcription>("/api/transcribe", form, false, signal);
 }
+
+export const reviewRetry = (input: RetryRequest) =>
+  request<RetryFeedback>("/api/retry", JSON.stringify(input));

@@ -10,7 +10,7 @@ const csp = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "font-src 'self'",
-  `connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com${isDev ? " ws:" : ""}`,
+  `connect-src 'self' https://cdn.jsdelivr.net https://wandbox.org https://storage.googleapis.com${isDev ? " ws:" : ""}`,
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'self'",
