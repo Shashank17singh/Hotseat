@@ -1,5 +1,8 @@
 "use client";
 
+import { account } from "@/lib/identity";
+import { AccountPanel, SyncHealth } from "./Account";
+import { Install } from "@/components/Install";
 import { useEffect, useState } from "react";
 import { TopBar } from "@/components/TopBar";
 import { VoiceSample } from "@/components/VoiceSample";
@@ -9,6 +12,7 @@ import { SyncSettings } from "./SyncSettings";
 import { ProviderSettings } from "./ProviderSettings";
 
 export default function SettingsPage() {
+  const [signedIn, setSignedIn] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [deviceOnly, setDeviceOnly] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -19,6 +23,7 @@ export default function SettingsPage() {
   useEffect(() => {
     // localStorage is only readable on the client, so this cannot be initial state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSignedIn(!!account());
     setSettings(readSettings());
     recordingUsage().then(setUsage, () => setUsage(null));
   }, []);
@@ -46,6 +51,7 @@ export default function SettingsPage() {
     setDeletion("busy");
     try {
       await deleteEverything(localOnly);
+      if (signedIn) { window.location.reload(); return; }
       setDeviceOnly(localOnly);
       setSettings(DEFAULT_SETTINGS);
       setUsage({ count: 0, bytes: 0 });
@@ -64,12 +70,13 @@ export default function SettingsPage() {
       <main id="main" className="page page--narrow">
         <div className="page__head"><h1>Settings</h1></div>
 
+        <AccountPanel disabled={deletion === "busy"} />
         <ProviderSettings key={deletion === "done" ? "cleared" : "active"} disabled={deletion === "busy"} />
 
         <section className="section" aria-labelledby="voice-head">
           <h2 id="voice-head">Interviewer voice</h2>
           <p className="section__note"><strong>Maya · English (India)</strong> · Ahana by Mithi</p>
-          <p className="field__help">Hotseat downloads the built-in voice automatically for your first sample or spoken interview. Allow about 68 MB. Your browser saves the files for later and reads the questions aloud locally. If the voice fails, Hotseat tries browser speech.</p>
+          <p className="field__help">Hotseat downloads the built-in voice automatically for your first sample or spoken interview. Allow about 52 MB. Your browser saves the files for later and reads the questions aloud locally. If the voice fails, Hotseat tries browser speech.</p>
           <div className="field">
             <label className="field__label" htmlFor="rate">Speed: {settings.speechRate.toFixed(1)}x</label>
             <input id="rate" type="range" min={0.7} max={1.4} step={0.1} value={settings.speechRate} onChange={(event) => update({ speechRate: Number(event.target.value) })} />
@@ -80,7 +87,9 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        <SyncSettings key={deletion === "done" ? "sync-cleared" : "sync-active"} disabled={deletion === "busy"} />
+        {!signedIn && <SyncSettings key={deletion === "done" ? "sync-cleared" : "sync-active"} disabled={deletion === "busy"} />}
+        <SyncHealth />
+        <Install />
 
         <section className="section" aria-labelledby="practice-head">
           <h2 id="practice-head">Practice recommendations</h2>
@@ -122,7 +131,7 @@ export default function SettingsPage() {
           <div className="btn-row" style={{ marginTop: "var(--space-md)" }}>
             {confirmDelete ? (
               <>
-                <span>Delete everything removes local data and any connected cloud copy. Device only clears this browser and disconnects it. Save your sync code first to keep access to the cloud copy.</span>
+                <span>{signedIn ? "Delete everything permanently deletes your Hotseat account, its synced summaries and this profile’s local data. Device only clears this profile here and signs out. Guest data is separate." : "Delete everything removes local data and any connected cloud copy. Device only clears this browser and disconnects it. Save your sync code first to keep access to the cloud copy."}</span>
                 <button type="button" className="btn btn--danger" disabled={deletion === "busy"} onClick={() => void wipe()}>Delete everything</button>
                 <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => void wipe(true)}>Delete on this device only</button>
                 <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => setConfirmDelete(false)}>Keep them</button>

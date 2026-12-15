@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 // Serve a pinned, integrity-checked voice from the app origin. No third party sees interview text.
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -32,3 +33,14 @@ const queue = Object.entries(assets);
 await Promise.all(Array.from({ length: 5 }, async () => {
   while (queue.length) await prepare(queue.shift());
 }));
+
+// Ship smaller byte-identical runtimes on hosts that do not compress Wasm.
+const binaries = Object.keys(assets).filter((path) => /\.(wasm|data)$/.test(path));
+let saved = 0;
+for (const path of binaries) {
+  const raw = await readFile(root + "/" + path);
+  const packed = gzipSync(raw, { level: 9 });
+  await writeFile(root + "/" + path + ".gz", packed);
+  saved += raw.length - packed.length;
+}
+console.log("Voice runtime compression saves", saved, "bytes before HTTP compression.");

@@ -2,8 +2,7 @@
 
 Practise a job interview with spoken questions and typed or recorded answers. Choose an AI interviewer or use guided practice without an API key.
 
-> **Live Deployments:**
-> * **Interactive Web Application (Vercel):** [hotseat-black-chi.vercel.app](https://hotseat-black-chi.vercel.app/)
+[Open Hotseat](https://hotseat-black-chi.vercel.app/) · [Placement practice](https://hotseat-black-chi.vercel.app/practice) · [Review answers](https://hotseat-black-chi.vercel.app/practice?mode=review) · [Sign in](https://hotseat-black-chi.vercel.app/settings#account)
 
 ```
 Interviewer: "You led the move from cron jobs to a queue. What failed first?"
@@ -21,11 +20,41 @@ Hotseat is a mock interview you take out loud. Upload a resume, pick a role and 
 
 The interactive Learn track builds a structured curriculum directly from your resume projects and candidate experience. It assesses prerequisite mastery through a placement quiz, requires active explain-it-back synthesis, and runs automated fact-checks against official library documentation.
 
-Start as a guest. Full sessions, recordings and courses stay in your browser via IndexedDB. Optional encrypted progress sync lets you compare scores across devices without an account.
+Start as a guest or create a Hotseat account with a username and password. Full sessions, bookmarks, retries, recordings and courses stay in the current browser profile. An account syncs encrypted summaries. Guests can still pair devices privately by code.
+
+### Placement and review
+
+Choose general software practice or a company track for [HCLTech](https://hotseat-black-chi.vercel.app/practice?company=hcltech), [TCS](https://hotseat-black-chi.vercel.app/practice?company=tcs), [Infosys](https://hotseat-black-chi.vercel.app/practice?company=infosys), [Wipro](https://hotseat-black-chi.vercel.app/practice?company=wipro) or [Accenture](https://hotseat-black-chi.vercel.app/practice?company=accenture). The fifteen-question rounds include original scenarios for practice. Each track has four distinct technical scenarios. No employer supplies or endorses the questions.
+
+Bookmark a question during an interview or from the report. **Practice lab → Review** lists skipped answers and original scores below 70. Filter by bookmarks, retries or all assessed questions and search by skill, role or company. Retry a question with the original hints and criteria. The browser saves the last five attempts with self-ratings and preserves the original score.
+
+![HCLTech practice round and company selector](docs/screenshots/placement.png)
+
+### Offline cards
+
+Use **Settings → Install Hotseat** and open the app once online. The offline deck contains 12 questions with answer checkpoints. It works without a microphone, sign-in or AI calls. The service worker caches the deck and app icons only. Online interviews and sync require connectivity.
+
+<img src="docs/screenshots/offline.png" width="290" alt="Offline practice card in a mobile browser" />
 
 ---
 
 ## Architecture Overview
+
+### Accounts and local practice
+
+```mermaid
+flowchart TD
+    A[Guest or signed-in browser] --> B[Local profile in IndexedDB]
+    B --> C[Interviews, bookmarks and retries]
+    B --> D[Completed score and course summaries]
+    D -->|Sync enabled| E[Browser encryption]
+    E --> F[Hotseat progress API]
+    F --> G[(Supabase progress rows)]
+    H[Username and password form] --> I[Browser key derivation]
+    I -->|Login proof and encrypted profile| J[Hotseat account API]
+    J --> K[(Private account records)]
+    I -->|Unlock sync key locally| E
+```
 
 ### Spoken Interview Flow
 
@@ -278,7 +307,7 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 
 ## Known Limitations
 
-- The first voice download is about 68 MB before compression. A browser may evict cached files when storage is low.
+- The first voice download is about 52 MB with compressed runtimes. A browser may evict cached files when storage is low.
 - Speech-to-text transcription and audio analysis are tuned for English language input.
 - Built-in speech needs WebAssembly and Web Audio. On unsupported devices or after a failed download, Hotseat tries an English browser voice. Questions stay visible if playback fails.
 - Camera checks run in the browser. Groq receives audio for transcription when you submit a recording for transcription. Live captions may use your browser's speech service.
@@ -304,7 +333,13 @@ Maya uses Ahana, a built-in English (India) voice from Mithi Edge. The interview
 
 Enable **Settings → Practice recommendations** to suggest a focused drill when recent interviews at the same role, level, difficulty, format, and scoring mode show a recurring weak skill.
 
-### Optional progress sync
+### Username and password accounts
+
+Use **Settings → Hotseat account** to register with a name, username and password of at least 12 characters. An account starts a separate local profile. Previous guest history remains in the guest profile. Sign out before leaving a shared device. Signing out leaves local files in the browser. **Delete on this device only** removes the active profile locally. **Delete everything** also removes the connected account and its cloud summaries. Other devices keep their local files.
+
+The browser uses PBKDF2 with SHA-512 and 600,000 iterations to derive a login proof and an independent wrapping key. The account API receives the username and proof over HTTPS. It stores keyed tags and an encrypted envelope containing the display name, profile identifier and random sync key. The password and unwrapped key stay in the browser. Five failed attempts pause login for 15 minutes. There is no password reset. Keep your password safe.
+
+### Private-code sync for guests
 
 Open **Settings → Progress sync → Enable sync** on a trusted device. Save the private code. On another device choose **Use a sync code**. This connects future practice. Select **Sync now** to include older scores from that browser. Failed changes retry automatically while Hotseat is open, on reconnect and the next time Hotseat opens. Browsers disconnect on the next sync check if the cloud copy was erased. History shows synced interview and course summaries. Practice recommendations use comparable scores across connected devices when enabled.
 
@@ -312,11 +347,15 @@ The browser encrypts up to 60 recent completed interview summaries and 20 course
 
 The code contains a random 256-bit key. It stays in browser storage until disconnected. A digest proves access to the server, which uses a second digest for row ownership. Protect the code like a password. Anyone with it can access and delete the synced copy. There is no account recovery. **Disconnect** forgets this browser’s code. **Delete synced data** erases the cloud copy for all devices. **Delete all my data** also clears this browser and its connected cloud copy. Local records on other devices remain. **Delete on this device only** also works offline and leaves any existing cloud copy intact. Save your private code before using this option if you want to access that copy later.
 
+#### Checking availability
+
+**Settings → Check progress database** uses [the sync health endpoint](https://hotseat-black-chi.vercel.app/api/health/sync). It verifies gateway access and table permissions without fetching user records. A healthy result returns HTTP 200. Unavailable storage returns 503 and logs a generic warning. A warm server instance reuses its last result for up to one minute. This is an on-demand check.
+
 #### Hosting your own sync endpoint
 
-1. Apply the Hotseat migration under `supabase/migrations` to a Supabase Postgres project with the Data API enabled. The migration only creates Hotseat objects. Keep `hotseat_private` outside the exposed schemas.
+1. Apply both Hotseat migrations in timestamp order under `supabase/migrations` to a Supabase Postgres project with the Data API enabled. They create only Hotseat objects. Keep `hotseat_private` outside the exposed schemas.
 2. Generate a random 64-character hexadecimal gateway secret with `openssl rand -hex 32`. Store it as `HOTSEAT_SYNC_GATEWAY` on the server. Compute its SHA-256 digest over the literal hex string without a newline using `printf %s "$HOTSEAT_SYNC_GATEWAY" | openssl dgst -sha256`.
-3. Provision only the digest through the SQL editor. Replace the placeholder below with the 64 hexadecimal characters from the digest.
+3. Keep the gateway secret stable. Changing it without migrating existing account tags would break sign-in. Provision only the digest through the SQL editor. Replace the placeholder below with the 64 hexadecimal characters from the digest.
 4. Set `HOTSEAT_SUPABASE_URL` and `HOTSEAT_SUPABASE_KEY` to the project URL and publishable key in the same server environment. Redeploy. Guest practice also works without these variables.
 
 ```sql

@@ -59,6 +59,7 @@ export default function HistoryPage() {
         <div className="page__head">
           <div>
             <h1>History</h1>
+            <p className="field__help"><Link href="/practice?mode=review">Retry weak answers</Link> · <Link href="/practice?mode=review&filter=saved">Bookmarks</Link></p>
             <p className="page__sub">{synced ? "Progress sync is on. Full reports stay on the original device." : "Full reports are kept in this browser."}</p>
           </div>
         </div>

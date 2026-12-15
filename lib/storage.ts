@@ -1,5 +1,7 @@
 "use client";
 
+import { scoped } from "./identity";
+import { clearNotes, removeNotes } from "./review";
 import { clear, createStore, del, entries, get, set } from "idb-keyval";
 import { currentCode, disconnect, eraseCloud, flushProgress, scheduleSync } from "./sync";
 import { interviewSummary, courseSummary, recentSummaries } from "./summaries";
@@ -8,14 +10,14 @@ import { applyInterview } from "./learn";
 import { isAIProvider, type PersonalKey } from "./ai-access";
 import type { Course, Session } from "./types";
 
-const sessions = createStore("hotseat-sessions", "sessions");
-const clips = createStore("hotseat-clips", "clips");
-const courses = createStore("hotseat-courses", "courses");
+const sessions = createStore(scoped("hotseat-sessions"), "sessions");
+const clips = createStore(scoped("hotseat-clips"), "clips");
+const courses = createStore(scoped("hotseat-courses"), "courses");
 
-const SETUP_KEY = "hotseat.setup";
-const SETTINGS_KEY = "hotseat.settings";
-const PROVIDER_KEY = "hotseat.provider";
-const PERSONAL_KEY = "hotseat.apiKey";
+const SETUP_KEY = scoped("hotseat.setup");
+const SETTINGS_KEY = scoped("hotseat.settings");
+const PROVIDER_KEY = scoped("hotseat.provider");
+const PERSONAL_KEY = scoped("hotseat.apiKey");
 
 // Remember only the provider across visits. An expired personal session must ask
 // for the key again instead of quietly switching to the site's shared account.
@@ -159,6 +161,7 @@ export async function recordingUsage() {
 export const clearRecordings = () => clear(clips);
 
 export async function deleteSession(session: Session) {
+  await removeNotes(session);
   await del(session.id, sessions);
   if (session.report) scheduleSync(session.id, "delete");
   const turns = [...session.turns];
@@ -225,7 +228,7 @@ export async function deleteEverything(localOnly = false) {
   if (!localOnly) await eraseCloud();
   disconnect();
   const results = await Promise.allSettled([
-    clear(sessions), clear(clips), clear(courses), clearVoice(),
+    clear(sessions), clear(clips), clear(courses), clearNotes(), clearVoice(),
     Promise.resolve().then(() => {
       localStorage.removeItem(SETTINGS_KEY);
       localStorage.removeItem(PROVIDER_KEY);

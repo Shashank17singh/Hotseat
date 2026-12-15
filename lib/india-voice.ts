@@ -7,7 +7,7 @@ type Pending = { finish: (clip?: Clip) => void; timer: number };
 const listeners = new Set<Listener>();
 const requests = new Map<number, Pending>();
 let worker: Worker | undefined;
-let primed: { text: string; rate: number; clip: Promise<Clip | undefined> } | undefined;
+const primed = new Map<string, Promise<Clip | undefined>>();
 let loading: Promise<boolean> | undefined;
 let completeLoad: ((ready: boolean) => void) | undefined;
 let progress = 0;
@@ -26,7 +26,7 @@ function release(failed: boolean) {
   window.clearTimeout(idleTimer);
   worker?.terminate();
   worker = undefined;
-  primed = undefined;
+  primed.clear();
   completeLoad?.(false);
   completeLoad = undefined;
   loading = undefined;
@@ -98,6 +98,8 @@ export function watchVoice(listener: Listener) {
   listener(progress);
   return () => { listeners.delete(listener); };
 }
+
+export function clearPrimed() { primed.clear(); }
 
 export function skipVoiceDownload() {
   if (progress >= 0 && progress < 100) release(true);
@@ -174,11 +176,13 @@ export function voiceChunks(sentence: string) {
   return chunks.filter((chunk) => /[a-z]/i.test(chunk));
 }
 
-// Generate just the first phrase while the candidate is in the lobby.
+// Keep only two short phrases in memory while the session is open.
 export function primeGreeting(sentence: string, rate: number) {
   const [text] = voiceChunks(sentence);
-  if (!text || progress !== 100 || (primed?.text === text && primed.rate === rate)) return;
-  primed = { text, rate, clip: render(text, rate) };
+  const key = rate + ":" + text;
+  if (!text || progress !== 100 || primed.has(key)) return;
+  if (primed.size >= 2) primed.delete(primed.keys().next().value!);
+  primed.set(key, render(text, rate));
 }
 
 function play(audio: AudioContext, clip: Clip, signal: AbortSignal) {
@@ -211,17 +215,24 @@ export async function speakIndian(
   if (!audio || !await prepareVoice() || signal.aborted) return 0;
   const chunks = sentences.flatMap((sentence, index) => voiceChunks(sentence).map((text) => ({ text, index })));
   if (!chunks.length) return 0;
-  let upcoming = primed?.text === chunks[0].text && primed.rate === rate
-    ? primed.clip : render(chunks[0].text, rate);
-  primed = undefined;
+  function next(text: string) {
+    const key = rate + ":" + text;
+    const ready = primed.get(key);
+    primed.delete(key);
+    return ready ?? render(text, rate);
+  }
+  let upcoming = next(chunks[0].text);
   for (let i = 0; i < chunks.length; i++) {
     const clip = await upcoming;
     const { index } = chunks[i];
+    if (!signal.aborted && audio.state === "suspended") {
+      await Promise.race([audio.resume().catch(() => undefined), new Promise((resolve) => window.setTimeout(resolve, 850))]);
+    }
     if (signal.aborted || !clip || audio.state !== "running") return index;
     if (i === 0 || chunks[i - 1].index !== index) onSentence?.(sentences[index]);
     const playing = play(audio, clip, signal);
     // Produce the next phrase while this one plays.
-    if (i + 1 < chunks.length) upcoming = render(chunks[i + 1].text, rate);
+    if (i + 1 < chunks.length) upcoming = next(chunks[i + 1].text);
     if (!await playing) return index;
   }
   return sentences.length;

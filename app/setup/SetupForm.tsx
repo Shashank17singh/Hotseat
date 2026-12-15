@@ -374,7 +374,7 @@ export function SetupForm() {
 
       <section className="section" aria-labelledby="device-head">
         <h2 id="device-head">How you’ll answer</h2>
-        <p className="field__help">The first speaker test or spoken interview downloads Maya’s English (India) voice automatically (about 68 MB). You can turn off spoken questions in <Link href="/settings#room-head">Settings</Link>.</p>
+        <p className="field__help">The first speaker test or spoken interview downloads Maya’s English (India) voice automatically (about 52 MB). You can turn off spoken questions in <Link href="/settings#room-head">Settings</Link>.</p>
         {typed ? <><p className="section__note">Type your answers. Spoken questions and replay work without camera or microphone access.</p><SpeakerTest /></> : <>
         <p className="section__note">{selfReview || (isAIProvider(access) && usesBrowserCaptions(access)) ? "Voice rehearsal uses your browser’s caption service, which may process audio online. If captions are unavailable, listen back and type your answer." : "You can type in any mode. Spoken questions and replay work in all three."}</p>
         <fieldset className="choices choices--row" disabled={starting} style={{ marginBottom: "var(--space-md)" }}>
