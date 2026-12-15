@@ -1,0 +1,32 @@
+name: Hotseat sync health
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sync-health.yml']
+permissions: {}
+concurrency:
+  group: hotseat-sync-health
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify production sync and retry transient errors
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if curl --fail --silent --show-error --max-time 20 --connect-timeout 8 \
+                'https://hotseat-black-chi.vercel.app/api/health/sync' |
+                jq -e '.sync == "available" and (.checkedAt | type == "number")' >/dev/null; then
+              echo "Hotseat sync is available." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$attempt" != 3 ]; then sleep 36; fi
+          done
+          echo "::error::Hotseat progress sync failed three checks. Check the Vercel deployment and Supabase project."
+          exit 1
