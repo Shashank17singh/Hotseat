@@ -379,3 +379,15 @@ export type ApiErrorBody = {
   message: string;
   retryAfterSec?: number;
 };
+
+export const RetryRequestSchema = z.strictObject({
+  question: text(600).min(1), competency: text(60).min(1),
+  criteria: z.array(text(160)).max(6), answer: text(LIMITS.codeChars).min(1),
+  format: z.enum(["spoken", "code"]),
+});
+export type RetryRequest = z.infer<typeof RetryRequestSchema>;
+export const RetryFeedbackSchema = z.object({
+  score: z.number().int().min(0).max(100),
+  strength: text(500).min(1), improvement: text(600).min(1), example: text(1200).min(1),
+});
+export type RetryFeedback = z.infer<typeof RetryFeedbackSchema>;

@@ -26,7 +26,7 @@ Start as a guest or create a Hotseat account with a username and password. Full 
 
 Choose general software practice or a company track for [HCLTech](https://hotseat-black-chi.vercel.app/practice?company=hcltech), [TCS](https://hotseat-black-chi.vercel.app/practice?company=tcs), [Infosys](https://hotseat-black-chi.vercel.app/practice?company=infosys), [Wipro](https://hotseat-black-chi.vercel.app/practice?company=wipro) or [Accenture](https://hotseat-black-chi.vercel.app/practice?company=accenture). The fifteen-question rounds include original scenarios for practice. Each track has four distinct technical scenarios. No employer supplies or endorses the questions.
 
-Bookmark a question during an interview or from the report. **Practice lab → Review** lists skipped answers and original scores below 70. Filter by bookmarks, retries or all assessed questions and search by skill, role or company. Retry a question with the original hints and criteria. The browser saves the last five attempts with self-ratings and preserves the original score.
+Bookmark a question during an interview or from the report. **Practice lab → Review** lists skipped answers and original scores below 70. Filter by bookmarks, retries or all assessed questions and search by skill, role or company. Retry a question with the original hints and criteria. The browser saves the last five attempts and preserves the original score. **Get AI feedback** sends just the question, skill, criteria and new answer to your chosen provider. This uses the configured AI quota. Save the critique and example alongside your self-rating or use the checklist alone.
 
 ![HCLTech practice round and company selector](docs/screenshots/placement.png)
 
@@ -319,11 +319,13 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 
 Hotseat code uses the [MIT License](LICENSE). The [Mithi v1 Edge](https://huggingface.co/Oomni/mithi-v1-edge) weights and browser engine use Apache 2.0. See the [voice credits and licenses](public/voice/NOTICE.txt) for the separate terms of bundled components, including eSpeak NG.
 
-## Placement practice and local playgrounds
+## Placement practice and coding playgrounds
 
 Open **Practice lab** from the home page or Setup. The placement round starts with one JavaScript problem and one SQLite query. Then it covers three résumé and project questions, seven technical questions and three behavioural questions. Enter a project name to personalize the interview. These are illustrative questions for practice. The programming tasks rotate across three sets as new interviews are started.
 
-The editors load their own runtime only when you run a test. A disposable worker runs JavaScript in QuickJS with a 16 MiB runtime budget and a 450 ms deadline per case. SQL runs against fresh in-memory SQLite databases using sql.js. Query results are limited to 50 rows and 12 columns. The page can also stop a run. Solutions in standalone practice stay in memory. In an interview, submitted code is saved with the local report. The checklist determines the interview score. Passing test cases is feedback for self-assessment.
+The JavaScript and SQL editors load their own runtime only when you run a test. A disposable worker runs JavaScript in QuickJS with a 16 MiB runtime budget and a 450 ms deadline per case. SQL runs against fresh in-memory SQLite databases using sql.js. Query results are limited to 50 rows and 12 columns. The page can also stop a run. Standalone drafts stay in page memory. In an interview, submitted code is saved with the local report. The checklist determines the interview score. Passing test cases is feedback for self-assessment.
+
+The standalone [Python](https://hotseat-black-chi.vercel.app/practice?mode=python), [Java](https://hotseat-black-chi.vercel.app/practice?mode=java) and [C++](https://hotseat-black-chi.vercel.app/practice?mode=cpp) editors use Wandbox. Each offers the same three algorithm problems as JavaScript. Check the consent box and choose **Run on Wandbox** to send the solution and generated tests directly from your browser. Leave out private data and secrets. The request asks Wandbox not to save a shareable submission. Network availability, provider policies and limits apply. Stopping a request cancels the browser wait. Remote execution may continue.
 
 Build scripts bundle the pinned dependencies into `public/lab/v1`. Third-party license files accompany these generated assets. The dashboard in History compares the five most recent completed rounds in each group. It keeps self-assessments separate from AI reviews. Scores describe practice performance and do not predict hiring outcomes.
 
@@ -337,7 +339,15 @@ Enable **Settings → Practice recommendations** to suggest a focused drill when
 
 Use **Settings → Hotseat account** to register with a name, username and password of at least 12 characters. An account starts a separate local profile. Previous guest history remains in the guest profile. Sign out before leaving a shared device. Signing out leaves local files in the browser. **Delete on this device only** removes the active profile locally. **Delete everything** also removes the connected account and its cloud summaries. Other devices keep their local files.
 
-The browser uses PBKDF2 with SHA-512 and 600,000 iterations to derive a login proof and an independent wrapping key. The account API receives the username and proof over HTTPS. It stores keyed tags and an encrypted envelope containing the display name, profile identifier and random sync key. The password and unwrapped key stay in the browser. Five failed attempts pause login for 15 minutes. There is no password reset. Keep your password safe.
+The browser uses PBKDF2 with SHA-512 and 600,000 iterations to derive a login proof and an independent wrapping key. The account API receives the username and proof over HTTPS. It stores keyed tags and an encrypted envelope containing the display name, profile identifier and random sync key. The password and unwrapped key stay in the browser. Five failed attempts pause login for 15 minutes. While signed in, open **Settings → Create or replace a recovery code**. Enter your current password and save the code in a password manager. Each code expires after 180 days and replaces any previous code.
+
+If you forget your password, choose **Forgot password?** in Settings and enter your username, saved code and new password. The browser unlocks the encrypted account with the code and re-encrypts the synced summaries under a fresh random key. The server checks the progress version, replaces the credentials and consumes the code in one transaction. Previous devices lose sync access and keep local files. Sign in again and generate a fresh code. Recovery requires a code generated before losing access.
+
+### Owner dashboard
+
+After applying the migrations, run `select hotseat_private.issue_dashboard_code();` in the Supabase SQL editor as the project owner. Paste the result into [Hotseat usage](https://hotseat-black-chi.vercel.app/admin). Each code expires in ten minutes and opens one snapshot that locks after fifteen minutes. No additional environment secret is needed.
+
+The view covers registered accounts, accounts with active recovery codes, synced profiles including guests and storage for the account and progress tables. Daily totals cover signups, progress updates and password resets in UTC from the time the migration is installed. The dashboard has no individual interview content, names or visitor tracking.
 
 ### Private-code sync for guests
 
@@ -345,7 +355,7 @@ Open **Settings → Progress sync → Enable sync** on a trusted device. Save th
 
 The browser encrypts up to 60 recent completed interview summaries and 20 course summaries using AES-256-GCM with a fresh nonce per save. The encrypted copy has a 96 KB plaintext budget. Each summary includes a record ID and date, plus the role, interview format, level, scoring mode, skill names and scores, or the course title and progress counts. Full reports, prompts, answers, recordings, profiles, job postings, lesson text and AI keys are excluded. Changes are version-checked so two devices cannot silently overwrite simultaneous updates.
 
-The code contains a random 256-bit key. It stays in browser storage until disconnected. A digest proves access to the server, which uses a second digest for row ownership. Protect the code like a password. Anyone with it can access and delete the synced copy. There is no account recovery. **Disconnect** forgets this browser’s code. **Delete synced data** erases the cloud copy for all devices. **Delete all my data** also clears this browser and its connected cloud copy. Local records on other devices remain. **Delete on this device only** also works offline and leaves any existing cloud copy intact. Save your private code before using this option if you want to access that copy later.
+The code contains a random 256-bit key. It stays in browser storage until disconnected. A digest proves access to the server, which uses a second digest for row ownership. Protect the code like a password. Anyone with it can access and delete the synced copy. Lost guest codes cannot be recovered. **Disconnect** forgets this browser’s code. **Delete synced data** erases the cloud copy for all devices. **Delete all my data** also clears this browser and its connected cloud copy. Local records on other devices remain. **Delete on this device only** also works offline and leaves any existing cloud copy intact. Save your private code before using this option if you want to access that copy later.
 
 #### Checking availability
 
@@ -353,7 +363,7 @@ The code contains a random 256-bit key. It stays in browser storage until discon
 
 #### Hosting your own sync endpoint
 
-1. Apply both Hotseat migrations in timestamp order under `supabase/migrations` to a Supabase Postgres project with the Data API enabled. They create only Hotseat objects. Keep `hotseat_private` outside the exposed schemas.
+1. Apply all Hotseat migrations in timestamp order under `supabase/migrations` to a Supabase Postgres project with the Data API enabled. They create only Hotseat objects. Keep `hotseat_private` outside the exposed schemas.
 2. Generate a random 64-character hexadecimal gateway secret with `openssl rand -hex 32`. Store it as `HOTSEAT_SYNC_GATEWAY` on the server. Compute its SHA-256 digest over the literal hex string without a newline using `printf %s "$HOTSEAT_SYNC_GATEWAY" | openssl dgst -sha256`.
 3. Keep the gateway secret stable. Changing it without migrating existing account tags would break sign-in. Provision only the digest through the SQL editor. Replace the placeholder below with the 64 hexadecimal characters from the digest.
 4. Set `HOTSEAT_SUPABASE_URL` and `HOTSEAT_SUPABASE_KEY` to the project URL and publishable key in the same server environment. Redeploy. Guest practice also works without these variables.

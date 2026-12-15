@@ -95,7 +95,7 @@ async function read(code: string) {
       const signedIn = !!account();
       disconnect();
       if (signedIn) window.location.replace("/settings#account");
-      localStorage.setItem(ISSUE, "The synced copy was deleted. This browser is disconnected. Local practice is still available.");
+      localStorage.setItem(ISSUE, signedIn ? "The password changed or the account was deleted. Sign in again." : "The synced copy was deleted. This browser is disconnected. Local practice is still available.");
       window.dispatchEvent(new Event(syncChanged));
     }
     throw error;
@@ -227,16 +227,40 @@ export function eraseCloud() {
 
 // Derive independent login and wrapping keys. Only the login proof and
 // encrypted account envelope travel to the account endpoint.
-export async function signIn(raw: string, password: string, registerName?: string) {
+async function accountKeys(raw: string, password: string, recovery = false) {
   const username = raw.trim().toLowerCase();
   if (!/^[a-z0-9_]{3,32}$/.test(username)) throw Error("Use 3–32 letters, numbers or underscores.");
   if (password.length < 12 || password.length > 128) throw Error("Use a password of 12–128 characters.");
   if (!globalThis.crypto?.subtle) throw Error("Sign-in requires a secure browser connection.");
   const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const salt = encoder.encode("hotseat-account-v1:" + username);
+  const salt = encoder.encode((recovery ? "hotseat-recovery-v1:" : "hotseat-account-v1:") + username);
   const bits = await crypto.subtle.deriveBits({name: "PBKDF2", salt, iterations: 600000, hash: "SHA-512"}, material, 512);
   const proof = Array.from(new Uint8Array(bits, 0, 32), (b) => b.toString(16).padStart(2, "0")).join("");
   const wrap = await crypto.subtle.importKey("raw", bits.slice(32), "AES-GCM", false, ["encrypt", "decrypt"]);
+  return { username, proof, wrap, salt };
+}
+
+type Keys = Awaited<ReturnType<typeof accountKeys>>;
+
+async function packProfile(user: Account, { wrap, salt }: Keys) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: salt }, wrap, encoder.encode(JSON.stringify(user)));
+  return encode(new Uint8Array([...iv, ...new Uint8Array(sealed)]));
+}
+
+async function unpackProfile(vault: string, { username, wrap, salt }: Keys) {
+  try {
+    const bytes = decode(vault);
+    const data = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: salt }, wrap, bytes.slice(12));
+    const profile: Account = JSON.parse(new TextDecoder().decode(data));
+    if (profile.username !== username || !/^[0-9a-f-]{36}$/.test(profile.space) || !/^hs1_[\w-]{43}$/.test(profile.code)) throw Error();
+    return profile;
+  } catch { throw Error("Could not unlock this account. Your local practice is unchanged."); }
+}
+
+export async function signIn(raw: string, password: string, registerName?: string) {
+  const keys = await accountKeys(raw, password);
+  const { username, proof } = keys;
   let payload: object = { op: "login", username, proof };
   if (registerName !== undefined) {
     const name = registerName.trim();
@@ -244,9 +268,7 @@ export async function signIn(raw: string, password: string, registerName?: strin
     const code = newCode();
     const secret = await credentials(code);
     const user: Account = { name, username, code, space: crypto.randomUUID() };
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: salt }, wrap, encoder.encode(JSON.stringify(user)));
-    const vault = encode(new Uint8Array([...iv, ...new Uint8Array(sealed)]));
+    const vault = await packProfile(user, keys);
     payload = { op: "register", username, proof, vault, owner: secret.proof, initial: await seal(secret.key, []) };
   }
   return ordered(async () => {
@@ -260,15 +282,57 @@ export async function signIn(raw: string, password: string, registerName?: strin
     if (res.status === 401) throw Error("Check your username and password. After five failed attempts, wait 15 minutes.");
     if (res.status === 429) throw Error("Too many attempts. Please try again later.");
     if (!res.ok) throw Error(serverError);
-    let profile: Account;
-    try {
-      const bytes = decode((await res.json()).vault);
-      const data = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: salt }, wrap, bytes.slice(12));
-      profile = JSON.parse(new TextDecoder().decode(data));
-      if (profile.username !== username || !/^[0-9a-f-]{36}$/.test(profile.space) || !/^hs1_[\w-]{43}$/.test(profile.code)) throw Error();
-    } catch { throw Error("Could not unlock this account. Your local practice is unchanged."); }
+    const profile = await unpackProfile((await res.json()).vault, keys);
     if (currentCode() || !sameSpace()) throw Error("Your account changed in another tab. Reload and retry.");
     localStorage.removeItem(ISSUE);
     localStorage.setItem(DEVICE, JSON.stringify(profile));
   });
+}
+
+async function recoveryRequest(op: "issue" | "open" | "reset", fields: object) {
+  const unavailable = "Could not confirm recovery. Check your connection. If you just reset your password, try signing in first.";
+  const response = await fetch("/api/recovery", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op, ...fields }),
+    credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(25000),
+  }).catch(() => { throw Error(unavailable); });
+  if (response.status === 401) throw Error(op === "issue" ? "Check your current password or sign in again." :
+    "Check the username and recovery code. Codes expire after 180 days and work only once.");
+  if (response.status === 409) throw Error("Your progress changed on another device. Try the reset again.");
+  if (response.status === 429) throw Error("Too many attempts. Try again later.");
+  if (!response.ok) throw Error(unavailable);
+  return response.json();
+}
+
+export async function issueRecovery(password: string) {
+  const user = account();
+  if (!user || !sameSpace()) throw Error("Sign in again to create a code.");
+  const { username } = user;
+  const code = "hsr_" + newCode().slice(4);
+  const auth = await accountKeys(username, password);
+  const keys = await accountKeys(username, code, true);
+  if (currentCode() !== user.code) throw Error("Account changed. Reload Settings.");
+  const { expires } = await recoveryRequest("issue", {
+    username, proof: auth.proof, token: keys.proof,
+    owner: (await credentials(user.code)).proof, box: await packProfile(user, keys),
+  });
+  if (currentCode() !== user.code) throw Error("Account changed. Reload Settings.");
+  return { code, expires: String(expires) };
+}
+
+export async function resetPassword(raw: string, recoveryCode: string, password: string) {
+  if (currentCode() || !sameSpace()) throw Error("Sign out before resetting your password.");
+  const code = recoveryCode.trim();
+  if (!/^hsr_[\w-]{43}$/.test(code)) throw Error("Paste the complete recovery code.");
+  const recovery = await accountKeys(raw, code, true);
+  const { username, proof: token } = recovery;
+  const auth = await accountKeys(username, password);
+  const { box } = await recoveryRequest("open", { username, token });
+  const previous = await unpackProfile(box, recovery);
+  const { rows, version } = await read(previous.code);
+  const user = { ...previous, code: newCode() };
+  const next = await credentials(user.code);
+  const copy = await seal(next.key, rows);
+  const vault = await packProfile(user, auth);
+  if (currentCode() || !sameSpace()) throw Error("Account changed. Reload Settings.");
+  await recoveryRequest("reset", { username, token, proof: auth.proof, owner: next.proof, copy, version, vault });
 }

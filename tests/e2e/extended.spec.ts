@@ -78,6 +78,16 @@ test("a placement bookmark can be retried and compared without changing the repo
   await expect(page.getByText(/Last retry 25/)).toBeVisible();
   await page.getByText("Compare previous answers").click();
   await expect(page.getByText(/function solve/).last()).toBeVisible();
+  await page.locator("#code").fill("function solve() { return []; }");
+  await page.getByRole("button",{name:"Review new answer"}).click();
+  const request = page.waitForRequest("**/api/retry");
+  await page.getByRole("button",{name:"Get AI feedback"}).click();
+  expect(Object.keys((await request).postDataJSON()).sort()).toEqual(["answer","competency","criteria","format","question"]);
+  await expect(page.getByText("AI review · 72/100")).toBeVisible();
+  await page.getByRole("button",{name:"Save retry"}).click();
+  await expect(page.getByText(/Retry saved/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("AI review · 72/100").first()).toBeVisible();
   await page.getByText("Open original report").click();
   await expect(page.getByTestId("overall")).toContainText("0");
 });

@@ -1,7 +1,7 @@
 export type Cell = string | number | null;
 type TestCase = { input: (string | number | number[])[] | string; expected: number | string | number[] | Cell[][] };
 export type Task = {
-  id: string; language: "javascript" | "sql"; title: string; topic: string; prompt: string; hint: string;
+  id: string; language: "javascript" | "sql" | "python" | "java" | "cpp"; title: string; topic: string; prompt: string; hint: string;
   starter: string; cases: TestCase[];
 };
 

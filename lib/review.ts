@@ -1,9 +1,9 @@
 import { scoped } from "./identity";
 import { clear, createStore, delMany, entries, get, update } from "idb-keyval";
-import type { Session } from "./types";
+import type { Session, RetryFeedback } from "./types";
 
 const store = createStore(scoped("hotseat-review"), "review");
-export type Attempt = { text: string; checked: number[]; date: number; score: number };
+export type Attempt = { text: string; checked: number[]; date: number; score: number; feedback?: RetryFeedback };
 export type PracticeNote = { saved?: boolean; attempts?: Attempt[] };
 export const reviewId = (session: string, question: string) => session + ":" + question;
 export const getNote = (id: string) => get<PracticeNote>(id, store);

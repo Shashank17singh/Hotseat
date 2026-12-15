@@ -6,7 +6,7 @@ import type { Transcription } from "../types";
 import { ApiError } from "./errors";
 import { mockCompletion, mockTranscript } from "./mock";
 
-export type Task = "profile" | "plan" | "turn" | "report" | "course" | "course_review" | "lesson" | "lesson_review" | "check";
+export type Task = "retry" | "profile" | "plan" | "turn" | "report" | "course" | "course_review" | "lesson" | "lesson_review" | "check";
 type Tier = "fast" | "deep";
 
 type Provider = {

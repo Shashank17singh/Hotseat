@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { LabEditor } from "@/components/LabEditor";
+import { remoteTasks } from "@/lib/remote-lab";
 import { tasks } from "@/lib/lab";
 import { ReviewQueue } from "./ReviewQueue";
 import { tracks, type Track } from "@/lib/rounds";
@@ -84,7 +85,7 @@ function Placement({ initial }: { initial: Track }) {
   </div>;
 }
 
-const modes = [["placement", "Placement"], ["javascript", "JavaScript"], ["sql", "SQL"], ["review", "Review"]];
+const modes = [["placement", "Placement"], ["javascript", "JavaScript"], ["python", "Python"], ["java", "Java"], ["cpp", "C++"], ["sql", "SQL"], ["review", "Review"]];
 
 export function Practice() {
   const params = useSearchParams();
@@ -93,7 +94,7 @@ export function Practice() {
   const initial = Object.hasOwn(tracks, company) ? company as Track : "general";
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<Record<string, string>>({});
-  const available = tasks.filter((t) => t.language === mode);
+  const available = [...tasks, ...remoteTasks].filter((t) => t.language === mode);
   const task = available.find((t) => t.id === selected[mode]) ?? available[0];
   return <>
     <nav aria-label="Practice modes" className="lab-tabs">
@@ -112,7 +113,9 @@ export function Practice() {
         <h2 id="task-title">{task.title}</h2>
         <p>{task.prompt}</p>
         <details className="lab-example" key={task.id}><summary>Show hint</summary><p>{task.hint}</p></details>
-        <p className="field__help">{mode === "sql" ? "Use a single SQLite SELECT or WITH query. Each test gets a fresh database. Column order and row order count." : "Keep the function name solve. Return the value directly. Each test runs separately in QuickJS."}</p>
+        <p className="field__help">{mode === "sql" ? "Use a single SQLite SELECT or WITH query. Each test gets a fresh database. Column order and row order count." : mode === "javascript" ? "Keep the function name solve. Return the value directly. Each test runs separately in QuickJS." :
+          "Keep the solve signature and return the result without printing. All tests run together. " +
+          (mode === "java" ? "Hotseat supplies the Main class and java.util imports." : mode === "cpp" ? "Standard library headers and namespace std are included." : "Use Python 3.")}</p>
       </section>
       <section className="lab-panel" aria-label="Playground">
         <LabEditor key={task.id} task={task} source={drafts[task.id] ?? task.starter}

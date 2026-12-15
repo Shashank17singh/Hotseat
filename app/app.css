@@ -496,3 +496,9 @@ html:has(.summary-bar) { scroll-padding-bottom: 8rem; }
 .account-form { max-width: 540px; }
 .account-form .btn-row { margin-top: 18px; gap: 22px; }
 #account .notice, #account [role="status"] { margin-top: 12px; }
+
+.lab-tabs { flex-wrap: wrap; row-gap: 0; }
+.lab-consent { display: flex; align-items: flex-start; gap: 10px; font-size: var(--text-sm); line-height: 1.5; }
+.lab-consent input { flex: none; margin-top: 3px; width: 18px; height: 18px; accent-color: var(--color-accent); }
+.lab-editor .notice { white-space: pre-wrap; overflow-wrap: anywhere; }
+#account > details { margin-top: var(--space-lg); }
