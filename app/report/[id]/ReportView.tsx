@@ -1,5 +1,8 @@
 "use client";
 
+import { Bookmark } from "@/components/Bookmark";
+import { reviewId, reviewLink } from "@/lib/review";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -381,6 +384,7 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
 
       <section className="section" aria-labelledby="questions-head">
         <h2 id="questions-head" style={{ marginBottom: "var(--space-md)" }}>Question by question</h2>
+        <p className="section__note noprint"><Link href="/practice?mode=review">Retry weak answers</Link> · <Link href="/practice?mode=review&filter=saved">See bookmarks</Link></p>
         {plan.questions.map((question, index) => {
           const review = report.questions.find((q) => q.id === question.id);
           const exchange = turns.filter((t) => t.questionId === question.id);
@@ -393,6 +397,10 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
                 ) : <span className="field__help">Not reached</span>}
               </summary>
               <div className="review__body">
+                <div className="btn-row noprint">
+                  <Bookmark id={reviewId(session.id, question.id)} />
+                  {review?.assessed && <Link className="btn" href={reviewLink(reviewId(session.id, question.id))}>Retry this question</Link>}
+                </div>
                 {question.jobRequirement && <div><p className="review__label">Job requirement</p><p>{question.jobRequirement}</p></div>}
                 {question.signals.length > 0 && <div><p className="review__label">What a strong answer covers</p><ul className="list">{question.signals.map((signal, i) => <li key={i}>{signal}</li>)}</ul></div>}
                 {exchange.map((turn) => <TurnBlock key={turn.id} turn={turn} sessionId={session.id} moments={review?.moments?.filter((moment) => moment.turnId === turn.id) ?? []} />)}

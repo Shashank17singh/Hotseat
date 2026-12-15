@@ -433,6 +433,8 @@ html:has(.summary-bar) { scroll-padding-bottom: 8rem; }
   .lab-grid { grid-template-columns: minmax(0,1fr); gap: 24px; }
   .lab-tabs { gap: 18px; font-size: var(--text-sm); margin-bottom: 22px; }
   .lab-plan li { padding-block: 12px; }
+  .lab-grid > form.lab-panel { grid-row: 1; }
+  .practice .page__head { gap: 8px; margin-bottom: 18px; }
   .lab-heading { gap: 4px; }
   .lab-editor .input--code { font-size: 16px; }
 }
@@ -461,3 +463,36 @@ html:has(.summary-bar) { scroll-padding-bottom: 8rem; }
 
 .ready-context { display: none; }
 @media (max-width: 640px) { .ready-context { display: block; margin-top: var(--space-xs); } }
+
+/* Personal review */
+.preflight { margin-block: 16px; }
+.preflight summary { padding: 10px 0; color: var(--color-focus); cursor: pointer; }
+.preflight .devices { grid-template-columns: 1fr; }
+.preflight .selfview { max-height: 160px; }
+.bookmark[aria-pressed="true"] { color: var(--color-focus); border-color: currentColor; }
+.review-focus { display: grid; gap: 16px; max-width: 950px; margin: auto; grid-template-columns: minmax(0,1fr); overflow-wrap: anywhere; }
+.review-filters { display: grid; grid-template-columns: 210px 1fr; gap: 12px; }
+.review-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 18px; padding: 22px 0; border-top: 1px solid var(--color-rule); align-items: center; }
+.review-row h3 { font-size: var(--text-md); line-height: 1.55; margin: 6px 0; }
+.review-row h3 a { text-decoration: none; }
+.review-row h3 a:hover { text-decoration: underline; }
+.retry-card { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
+.retry-card > h2 { font-size: var(--text-lg); line-height: 1.5; }
+.retry-card .lab-example > :is(div,pre,p) { padding: 10px 0; }
+.retry-check { display: grid; border: 0; padding: 0; min-width: 0; }
+.retry-check legend { font-weight: 600; margin-bottom: 6px; }
+.retry-check label { display: flex; align-items: baseline; gap: 10px; padding-block: 9px; cursor: pointer; }
+.retry-check input { accent-color: var(--color-focus); }
+@media(max-width: 700px) {
+  .review-row, .review-filters { grid-template-columns: minmax(0,1fr); }
+  .lab-tabs { gap: 14px; flex-wrap: wrap; }
+  .lab-tabs a { font-size: clamp(12px,3.6vw,15px); }
+  .lab-panel :is(.input,textarea) { font-size: 16px; }
+}
+@media print { .noprint { display: none !important; } }
+#account { scroll-margin-top: 90px; }
+.auth-switch { padding-bottom: 20px; }
+.auth-switch .btn[aria-pressed="true"] { color: var(--color-focus); border-color: currentColor; background: var(--color-paper-3); }
+.account-form { max-width: 540px; }
+.account-form .btn-row { margin-top: 18px; gap: 22px; }
+#account .notice, #account [role="status"] { margin-top: 12px; }

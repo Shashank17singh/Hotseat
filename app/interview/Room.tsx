@@ -1,5 +1,8 @@
 "use client";
 
+import { Bookmark } from "@/components/Bookmark";
+import { reviewId } from "@/lib/review";
+
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useVoiceAnswer } from "@/hooks/useVoiceAnswer";
@@ -18,7 +21,7 @@ import { buildMetrics } from "@/lib/metrics";
 import { CAMERA_CUE_LABELS } from "@/lib/presence";
 import { buildTurnRequest, currentQuestion, currentTurn, initialState, reduce } from "@/lib/session";
 import type { Phase } from "@/lib/session";
-import { enableVoiceAudio, prepareVoice, primeGreeting, skipVoiceDownload, watchVoice } from "@/lib/india-voice";
+import { clearPrimed, enableVoiceAudio, prepareVoice, primeGreeting, skipVoiceDownload, watchVoice } from "@/lib/india-voice";
 import { speak, splitSentences } from "@/lib/speech";
 import { readSettings, saveSession, writeSettings } from "@/lib/storage";
 import { deviceModeOf, LIMITS } from "@/lib/types";
@@ -79,8 +82,16 @@ export function Room({ session }: { session: Session }) {
         primeGreeting(splitSentences(session.plan.greeting)[0] ?? "", settings.speechRate);
       }
     });
-    return () => { live = false; unsubscribe(); };
+    return () => { live = false; unsubscribe(); clearPrimed(); };
   }, [settings.speakQuestions, settings.speechRate, session]);
+
+  useEffect(() => {
+    if (!settings.speakQuestions || voiceProgress !== 100 || !session.config.placement) return;
+    const index = state.phase === "ready" ? state.questionIndex : state.questionIndex + 1;
+    if (state.phase !== "ready" && state.phase !== "answering") return;
+    const prompt = session.plan.questions[index]?.question;
+    if (prompt) primeGreeting(splitSentences(prompt)[0], settings.speechRate);
+  }, [state.phase, state.questionIndex, session, voiceProgress, settings]);
 
   const [speechFailure, setSpeechFailure] = useState<string>();
   const [activityMessage, setActivityMessage] = useState("");
@@ -366,7 +377,8 @@ export function Room({ session }: { session: Session }) {
                 <label><input type="radio" name="pace" checked={voice.quick} onChange={() => voice.setQuick(true)} />
                   <span>Quick replies<small>2s pause · 1s review</small></span></label>
               </fieldset>}
-              {hasTools && speechFailure === spoken && <p className="field__help" role="status">Voice playback failed. Read the question above or try replaying it.</p>}
+              {hasTools && speechFailure === spoken && <p className="field__help" role="status">Voice playback failed. <button type="button" className="textlink" disabled={replaying}
+                onClick={() => { enableVoiceAudio(); void prepareVoice(true); playInterviewer(turn?.prompt || spoken); }}>Restore audio and replay</button></p>}
             </div>
             {hasTools && turn && !extra && (
               <div className="host__tools">
@@ -375,6 +387,7 @@ export function Room({ session }: { session: Session }) {
                   if (settings.speakQuestions) playInterviewer(answer, true);
                 }} />
                 <button type="button" className="btn" onClick={() => playInterviewer(turn.prompt)} disabled={replaying}><Icon name="replay" />Replay question</button>
+                {question && turn.kind === "main" && <Bookmark key={question.id} id={reviewId(session.id, question.id)} />}
                 {full ? <details className="room__helpers" key={turn.id + "-tools"}>
                   <summary>Practice tools</summary>
                   {!state.hintShown && <button type="button" className="btn" onClick={() => dispatch({ type: "show_hint" })}>Show hint (costs 5 points)</button>}

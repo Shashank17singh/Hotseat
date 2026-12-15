@@ -1,3 +1,4 @@
+import { tailor, tracks, type Track } from "./rounds";
 import type { InterviewPlan, PlannedQuestion } from "./types";
 import { tasks, type Task } from "./lab";
 
@@ -12,7 +13,7 @@ function coding(task: Task): PlannedQuestion {
   };
 }
 
-export function placementPlan(project: string, variant = 0): InterviewPlan {
+export function placementPlan(project: string, variant = 0, track: Track = "general"): InterviewPlan {
   const topic = project.trim() ? "your project " + project.trim().slice(0, 80) : "one project from your résumé";
   const prompts = [
     ["Project ownership", "Walk me through " + topic + ". What did you personally build and who used it?", "Describe one feature you owned from request to release.", "I named the user and their problem.", "I separated my own work from the team’s work."],
@@ -31,13 +32,15 @@ export function placementPlan(project: string, variant = 0): InterviewPlan {
   ];
   const choose = (language: Task["language"]) => {
     const options = tasks.filter((task) => task.language === language);
-    return coding(options[variant % options.length]);
+    return coding(options[(variant + tracks[track][2]) % options.length]);
   };
-  return {
+  const plan: InterviewPlan = {
     greeting: "Hi, I’m Maya. We’ll start with two coding exercises, then discuss your projects and technical decisions.",
     questions: [choose("javascript"), choose("sql"), ...prompts.map(([competency, question, hint, first, second], i) => ({
       id: "campus-" + (i + 3), competency, question, hint, answerFormat: "spoken" as const,
       signals: [first, second, "I used a specific example.", "I explained my reasoning clearly."],
     }))],
   };
+  tailor(plan.questions, track);
+  return plan;
 }

@@ -29,12 +29,21 @@ self.fetch = async (input) => {
     cache = await caches.open(cacheName);
     hit = await cache.match(url);
   } catch { /* Storage can be disabled. */ }
-  const response = hit || await fetchFile(url, { credentials: "omit", redirect: "error" });
+  const packed = !hit && /\.(wasm|data)$/.test(url);
+  const response = hit || await fetchFile(packed ? url + ".gz" : url, { credentials: "omit", redirect: "error" });
   if (!response.ok) throw new Error("Incomplete voice download");
-  const bytes = await new Response(response.body.pipeThrough(new TransformStream({
+  let bytes = await new Response(response.body.pipeThrough(new TransformStream({
     transform(chunk, controller) { advance(chunk.byteLength); controller.enqueue(chunk); },
   }))).arrayBuffer();
-  const headers = { "Content-Type": response.headers.get("Content-Type") || "application/octet-stream" };
+  if (packed) {
+    const magic = new Uint8Array(bytes, 0, 2);
+    if (magic[0] === 31 && magic[1] === 139) {
+      bytes = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    }
+    loaded += Math.max(0, bytes.byteLength - Number(response.headers.get("content-length") || bytes.byteLength));
+  }
+  const headers = { "Content-Type": url.endsWith(".wasm") ? "application/wasm" :
+    response.headers.get("Content-Type") || "application/octet-stream" };
   if (!hit && cache) await cache.put(url, new Response(bytes, { headers })).catch(() => undefined);
   return new Response(bytes, { headers });
 };

@@ -52,6 +52,7 @@ export function SyncSettings({ disabled }: { disabled: boolean }) {
       await task();
       show(next);
       setMessage(success);
+      window.dispatchEvent(new Event("hotseat-account-refresh"));
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "Sync failed. Please retry.");
     } finally {

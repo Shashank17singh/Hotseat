@@ -1,3 +1,4 @@
+import { OfflineSupport } from "@/components/Install";
 import type { Metadata, Viewport } from "next";
 import "./app.css";
 import { ProgressRetry } from "@/components/ProgressRetry";
@@ -35,7 +36,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body><ProgressRetry />{children}</body>
+      <body><OfflineSupport /><ProgressRetry />{children}</body>
     </html>
   );
 }

@@ -29,16 +29,32 @@ async function request<T>(path: string, body: BodyInit, json = true, signal?: Ab
     headers[AI_PROVIDERS[personal.provider].header] = personal.key;
   }
 
+  // Failed submissions are always retried explicitly so paid calls are not replayed.
+  const timeout = AbortSignal.timeout(path === "/api/connection" ? 25_000 : 135_000);
+  const cancel = signal ? (typeof AbortSignal.any === "function" ? AbortSignal.any([signal, timeout]) : signal) : timeout;
   let response: Response;
   try {
-    response = await fetch(path, { method: "POST", headers, body, signal, redirect: "error" });
+    response = await fetch(path, { method: "POST", headers, body, signal: cancel, redirect: "error" });
   } catch {
+    if (timeout.aborted) throw new RequestError("The service took too long. Check the connection before retrying.", "upstream");
     throw new RequestError("Could not reach the server. Check your connection and try again.", "offline");
   }
-  if (response.ok) return response.json();
-
-  const error: Partial<ApiErrorBody> = await response.json().catch(() => ({}));
-  throw new RequestError(error.message ?? "The request failed. Try again.", error.code ?? "unknown", error.retryAfterSec);
+  const data = await response.json().catch(() => null);
+  if (response.ok) {
+    if (!data || typeof data !== "object" || Array.isArray(data))
+      throw new RequestError("The service returned an unreadable response. Please try again.", "upstream");
+    return data;
+  }
+  const error: Partial<ApiErrorBody> = data && typeof data === "object" ? data : {};
+  const retry = Number(error.retryAfterSec ?? response.headers.get("retry-after"));
+  const wait = Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : undefined;
+  const fallback = response.status === 429 ? "Too many requests. Try again shortly."
+    : response.status === 413 ? "The upload is too large. Try a smaller file."
+    : response.status >= 500 ? "The service is temporarily unavailable. Please try again."
+    : "The request failed. Try again.";
+  const code = response.status === 429 ? "rate_limited" : response.status >= 500 ? "upstream" : "unknown";
+  throw new RequestError(typeof error.message === "string" && error.message ? error.message : fallback,
+    error.code ?? code, wait);
 }
 
 export const checkConnection = () => request<ConnectionResult>("/api/connection", "{}");

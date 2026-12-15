@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["unpdf", "mammoth"],
   async headers() {
     return [
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
       {
         source: "/voice/v2/:file*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],

@@ -2,7 +2,7 @@
 
 import { recentSummaries, summariesSchema, type Summary } from "./summaries";
 
-const DEVICE = "hotseat.sync.v1";
+import { account, DEVICE, sameSpace, type Account } from "./identity";
 const ISSUE = "hotseat.sync.issue";
 const RETRY = "hotseat.retry.";
 export const syncChanged = "hotseat-sync-changed";
@@ -26,7 +26,11 @@ export function newCode() {
 }
 
 export function currentCode(): string | null {
-  try { return localStorage.getItem(DEVICE); } catch { return null; }
+  try {
+    if (!sameSpace()) return null;
+    const raw = localStorage.getItem(DEVICE);
+    return raw?.startsWith("{") ? account()?.code ?? null : raw;
+  } catch { return null; }
 }
 
 export function lastSyncIssue() {
@@ -34,6 +38,7 @@ export function lastSyncIssue() {
 }
 
 export function disconnect() {
+  if (!sameSpace()) return;
   localStorage.removeItem(DEVICE);
   localStorage.removeItem(ISSUE);
   for (const key of Object.keys(localStorage)) if (key.startsWith(RETRY)) localStorage.removeItem(key);
@@ -87,7 +92,9 @@ async function read(code: string) {
   const { proof, key } = await credentials(code);
   const { ciphertext, version } = await send(proof, "load").catch((error) => {
     if (error instanceof Missing && currentCode() === code) {
+      const signedIn = !!account();
       disconnect();
+      if (signedIn) window.location.replace("/settings#account");
       localStorage.setItem(ISSUE, "The synced copy was deleted. This browser is disconnected. Local practice is still available.");
       window.dispatchEvent(new Event(syncChanged));
     }
@@ -112,7 +119,7 @@ function ordered<T>(work: () => Promise<T>) {
 
 export function connect(code: string, initial?: Summary[]) {
   return ordered(async () => {
-    if (currentCode()) throw Error("Disconnect this device before pairing again.");
+    if (!sameSpace() || currentCode()) throw Error("Disconnect this device before pairing again.");
     if (initial) {
       const { key, proof } = await credentials(code);
       const ciphertext = await seal(key, initial);
@@ -121,6 +128,7 @@ export function connect(code: string, initial?: Summary[]) {
       catch (error) { disconnect(); throw error; }
     } else {
       await read(code);
+      if (!sameSpace() || currentCode()) throw Error("The active device changed. Reload Settings.");
       localStorage.setItem(DEVICE, code);
     }
     localStorage.removeItem(ISSUE);
@@ -214,5 +222,53 @@ export function eraseCloud() {
     const { proof } = await credentials(code);
     await send(proof, "delete");
     if (currentCode() === code) disconnect();
+  });
+}
+
+// Derive independent login and wrapping keys. Only the login proof and
+// encrypted account envelope travel to the account endpoint.
+export async function signIn(raw: string, password: string, registerName?: string) {
+  const username = raw.trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,32}$/.test(username)) throw Error("Use 3–32 letters, numbers or underscores.");
+  if (password.length < 12 || password.length > 128) throw Error("Use a password of 12–128 characters.");
+  if (!globalThis.crypto?.subtle) throw Error("Sign-in requires a secure browser connection.");
+  const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const salt = encoder.encode("hotseat-account-v1:" + username);
+  const bits = await crypto.subtle.deriveBits({name: "PBKDF2", salt, iterations: 600000, hash: "SHA-512"}, material, 512);
+  const proof = Array.from(new Uint8Array(bits, 0, 32), (b) => b.toString(16).padStart(2, "0")).join("");
+  const wrap = await crypto.subtle.importKey("raw", bits.slice(32), "AES-GCM", false, ["encrypt", "decrypt"]);
+  let payload: object = { op: "login", username, proof };
+  if (registerName !== undefined) {
+    const name = registerName.trim();
+    if (!name || name.length > 70) throw Error("Enter your name.");
+    const code = newCode();
+    const secret = await credentials(code);
+    const user: Account = { name, username, code, space: crypto.randomUUID() };
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: salt }, wrap, encoder.encode(JSON.stringify(user)));
+    const vault = encode(new Uint8Array([...iv, ...new Uint8Array(sealed)]));
+    payload = { op: "register", username, proof, vault, owner: secret.proof, initial: await seal(secret.key, []) };
+  }
+  return ordered(async () => {
+    if (currentCode() || !sameSpace()) throw Error("Disconnect the current sync group before signing in.");
+    const serverError = "Account service unavailable. Check your connection and try signing in again.";
+    const res = await fetch("/api/account", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(25000),
+    }).catch(() => { throw Error(serverError); });
+    if (res.status === 409) throw Error("That username is unavailable. Try another or sign in.");
+    if (res.status === 401) throw Error("Check your username and password. After five failed attempts, wait 15 minutes.");
+    if (res.status === 429) throw Error("Too many attempts. Please try again later.");
+    if (!res.ok) throw Error(serverError);
+    let profile: Account;
+    try {
+      const bytes = decode((await res.json()).vault);
+      const data = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: salt }, wrap, bytes.slice(12));
+      profile = JSON.parse(new TextDecoder().decode(data));
+      if (profile.username !== username || !/^[0-9a-f-]{36}$/.test(profile.space) || !/^hs1_[\w-]{43}$/.test(profile.code)) throw Error();
+    } catch { throw Error("Could not unlock this account. Your local practice is unchanged."); }
+    if (currentCode() || !sameSpace()) throw Error("Your account changed in another tab. Reload and retry.");
+    localStorage.removeItem(ISSUE);
+    localStorage.setItem(DEVICE, JSON.stringify(profile));
   });
 }
