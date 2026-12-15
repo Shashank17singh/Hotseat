@@ -40,7 +40,7 @@ export function Install() {
   }, []);
   return <section className="section" aria-labelledby="offline-title">
     <h2 id="offline-title">Install Hotseat</h2>
-    <p className="section__note">Use Install app in your browser menu, or Share → Add to Home Screen on iPhone. Open Hotseat once while connected to prepare the offline question cards.</p>
+    <p className="section__note">Use Install app in your browser menu, or Share → Add to Home Screen on iPhone. Open Hotseat once while connected to prepare the offline interview and coding tests.</p>
     <div className="btn-row">
       {available && <button type="button" className="btn btn--primary" onClick={() => {
         void offer?.prompt().catch(() => undefined);
@@ -49,6 +49,6 @@ export function Install() {
       }}>Install app</button>}
       <a className="btn" href="/offline.html">Open offline practice</a>
     </div>
-    <p className="field__help" role="status">{ready ? "Offline cards ready on this device." : "Online features require a connection."} AI interviews and sync need internet access.</p>
+    <p className="field__help" role="status">{ready ? "Offline interview and cards ready on this device." : "Online features require a connection."} AI interviews and sync need internet access.</p>
   </section>;
 }

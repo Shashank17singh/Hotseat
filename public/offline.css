@@ -14,3 +14,21 @@ summary,button{cursor:pointer;min-height:44px}
 button{border:1px solid #334461;border-radius:32px;color:inherit;background:#192334;padding:10px 16px;font:inherit;font-weight:600}
 #next{background:#9adaff;color:#091424}button:disabled{opacity:.55}
 nav{margin:18px 0 34px}a,summary{padding:10px 0}
+.full-round{border-top:1px solid #29364b;margin-top:18px;padding:6px 0 20px}
+.primary,.btn--primary{background:#9adaff;color:#091424}
+label,textarea,select,input[type=text]{display:block;width:100%;margin:10px 0}
+select,textarea,input[type=text]{border:1px solid #55677e;border-radius:10px;background:#0b0f1a;font:inherit;padding:12px;color:inherit;min-height:48px}
+.btn-row,.lab-heading{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0}
+.tick{display:flex;gap:12px;align-items:flex-start}
+.tick input{width:20px;height:20px;flex:none;accent-color:#86d8ff}
+fieldset{margin:18px 0;min-width:0;border:1px solid #455870;border-radius:14px}
+legend,.eyebrow{color:#86d8ff;font-weight:600}
+.prompt{color:inherit;font-size:1.1rem}
+pre,code,.lab-example,article{overflow-wrap:anywhere}
+pre{white-space:pre-wrap;font-size:.92rem}
+textarea.input--code{min-height:190px;font: .92rem/1.55 monospace}
+.lab-table{overflow-x:auto}
+td,th{padding:5px;border-bottom:1px solid #344257}
+nav{flex-wrap:wrap}
+details{margin:12px 0}
+:focus-visible{outline:3px solid #9adaff;outline-offset:3px}

@@ -9,7 +9,7 @@ export const test = base.extend({
   page: async ({ page }, run) => {
     // Exercise browser fallback without running the neural model for every UI test.
     // The real worker and cache are covered separately in voice.spec.ts.
-    await page.route("**/voice/worker.mjs", (route) => route.abort());
+    await page.context().route("**/voice/worker.mjs", (route) => route.abort());
     await page.addInitScript(() => {
       window.SpeechSynthesisUtterance = class { constructor(public text: string) {} } as never;
       window.speechSynthesis.getVoices = () => [{ voiceURI: "test", lang: "en-IN", name: "Test" } as SpeechSynthesisVoice];

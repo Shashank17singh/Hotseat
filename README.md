@@ -20,19 +20,23 @@ Hotseat is a mock interview you take out loud. Upload a resume, pick a role and 
 
 The interactive Learn track builds a structured curriculum directly from your resume projects and candidate experience. It assesses prerequisite mastery through a placement quiz, requires active explain-it-back synthesis, and runs automated fact-checks against official library documentation.
 
-Start as a guest or create a Hotseat account with a username and password. Full sessions, bookmarks, retries, recordings and courses stay in the current browser profile. An account syncs encrypted summaries. Guests can still pair devices privately by code.
+Start as a guest or create a Hotseat account with a username and password. Full interviews, recordings and course materials stay in the current browser profile. Accounts sync encrypted summaries. Signed-in users can enable encrypted review sync separately on each device. Guests can still pair devices privately by code.
 
 ### Placement and review
 
-Choose general software practice or a company track for [HCLTech](https://hotseat-black-chi.vercel.app/practice?company=hcltech), [TCS](https://hotseat-black-chi.vercel.app/practice?company=tcs), [Infosys](https://hotseat-black-chi.vercel.app/practice?company=infosys), [Wipro](https://hotseat-black-chi.vercel.app/practice?company=wipro) or [Accenture](https://hotseat-black-chi.vercel.app/practice?company=accenture). The fifteen-question rounds include original scenarios for practice. Each track has four distinct technical scenarios. No employer supplies or endorses the questions.
+Choose general software practice or a company track for [HCLTech](https://hotseat-black-chi.vercel.app/practice?company=hcltech), [TCS](https://hotseat-black-chi.vercel.app/practice?company=tcs), [Infosys](https://hotseat-black-chi.vercel.app/practice?company=infosys), [Wipro](https://hotseat-black-chi.vercel.app/practice?company=wipro) or [Accenture](https://hotseat-black-chi.vercel.app/practice?company=accenture). Each company track has 12 original scenarios in three sets. Choose a set or let Hotseat rotate the two coding exercises and four company scenarios in each 15-question round. No employer supplies or endorses the questions.
 
 Bookmark a question during an interview or from the report. **Practice lab → Review** lists skipped answers and original scores below 70. Filter by bookmarks, retries or all assessed questions and search by skill, role or company. Retry a question with the original hints and criteria. The browser saves the last five attempts and preserves the original score. **Get AI feedback** sends just the question, skill, criteria and new answer to your chosen provider. This uses the configured AI quota. Save the critique and example alongside your self-rating or use the checklist alone.
 
 ![HCLTech practice round and company selector](docs/screenshots/placement.png)
 
-### Offline cards
+### Offline interviews and cards
 
-Use **Settings → Install Hotseat** and open the app once online. The offline deck contains 12 questions with answer checkpoints. It works without a microphone, sign-in or AI calls. The service worker caches the deck and app icons only. Online interviews and sync require connectivity.
+Open **Settings → Install Hotseat** while connected. Wait for the offline interview and cards to be ready. Open [offline practice](https://hotseat-black-chi.vercel.app/offline.html) for a 15-question placement round or 12 quick practice cards.
+
+Type your answers and run JavaScript and SQL tests locally. Pause a round and resume it in the same browser profile. Check your answers against the criteria to save a self-assessed report. Open History when you reconnect. Connected profiles queue the score summary for sync. AI feedback requires an internet connection.
+
+For offline speech, play a voice sample in Settings while online. Then choose **Read aloud** during an offline round. If your browser clears the voice files, play a sample online again.
 
 <img src="docs/screenshots/offline.png" width="290" alt="Offline practice card in a mobile browser" />
 
@@ -48,6 +52,7 @@ flowchart TD
     B --> C[Interviews, bookmarks and retries]
     B --> D[Completed score and course summaries]
     D -->|Sync enabled| E[Browser encryption]
+    B -->|Optional review sync| E
     E --> F[Hotseat progress API]
     F --> G[(Supabase progress rows)]
     H[Username and password form] --> I[Browser key derivation]
@@ -142,7 +147,7 @@ Lessons are validated against official technical documentation (such as FastAPI,
 | **Pre-Flight Silence Detection** | Silent or muted recordings are caught client-side before dispatching to the LLM |
 | **Scored Feedback Reports** | Per-question competencies, constructive critique, model responses, and pacing metrics |
 | **Spaced Review & Mastery** | Curriculum tracks mastery curves, requiring explain-it-back mastery before unlocking advancement |
-| **Local storage and optional sync** | IndexedDB holds full interviews, lessons and recordings. Connected devices exchange encrypted progress summaries through Supabase. |
+| **Local storage and optional sync** | IndexedDB holds full interviews, lessons and recordings. Connected devices exchange encrypted summaries and optional reviews through Supabase. |
 | **[Placement practice](https://hotseat-black-chi.vercel.app/practice)** | Fifteen questions for software roles, with JavaScript and SQL exercises, a project discussion and a final self-assessment. |
 | **[Coding playground](https://hotseat-black-chi.vercel.app/practice?mode=javascript)** | Check solutions against sample and edge cases using QuickJS in a browser worker. |
 | **[SQL playground](https://hotseat-black-chi.vercel.app/practice?mode=sql)** | Run read-only SQLite queries on sample teams and employees. Compare the rows returned by each test. |
@@ -331,7 +336,7 @@ Build scripts bundle the pinned dependencies into `public/lab/v1`. Third-party l
 
 ## Audio and personalized practice
 
-Maya uses Ahana, a built-in English (India) voice from Mithi Edge. The interview lobby automatically prepares it when **Read questions aloud** is enabled. You can also use **Settings → Interviewer voice → Play a sample** to download and hear it in advance. The app serves the files itself. A browser worker generates speech locally and caches only the voice assets for future visits. No installed voice or speech API key is required. **Skip download** uses the browser fallback for the session. **Delete all my data** clears the voice cache.
+Maya uses Ahana, a built-in English (India) voice from Mithi Edge. The interview lobby automatically prepares it when **Read questions aloud** is enabled. You can also use **Settings → Interviewer voice → Play a sample** to download and hear it in advance. The app serves the files itself. A browser worker generates speech locally and caches only the voice assets for future visits. Hotseat expands technical terms before synthesis, smooths clip boundaries and prepares upcoming prompts in advance. The last eight generated clips can be replayed from memory during a session. No installed voice or speech API key is required. **Skip download** uses the browser fallback for the session. **Delete all my data** clears the voice cache.
 
 Enable **Settings → Practice recommendations** to suggest a focused drill when recent interviews at the same role, level, difficulty, format, and scoring mode show a recurring weak skill.
 
@@ -341,7 +346,17 @@ Use **Settings → Hotseat account** to register with a name, username and passw
 
 The browser uses PBKDF2 with SHA-512 and 600,000 iterations to derive a login proof and an independent wrapping key. The account API receives the username and proof over HTTPS. It stores keyed tags and an encrypted envelope containing the display name, profile identifier and random sync key. The password and unwrapped key stay in the browser. Five failed attempts pause login for 15 minutes. While signed in, open **Settings → Create or replace a recovery code**. Enter your current password and save the code in a password manager. Each code expires after 180 days and replaces any previous code.
 
-If you forget your password, choose **Forgot password?** in Settings and enter your username, saved code and new password. The browser unlocks the encrypted account with the code and re-encrypts the synced summaries under a fresh random key. The server checks the progress version, replaces the credentials and consumes the code in one transaction. Previous devices lose sync access and keep local files. Sign in again and generate a fresh code. Recovery requires a code generated before losing access.
+If you forget your password, choose **Forgot password?** in Settings and enter your username, saved code and new password. The browser unlocks the encrypted account with the code and re-encrypts the synced summaries and any saved reviews under a fresh random key. The server checks the progress version, replaces the credentials and consumes the code in one transaction. Previous devices lose sync access and keep local files. Sign in again and generate a fresh code. Recovery requires a code generated before losing access.
+
+### Review sync and personal data
+
+Sign in and choose **Settings → Enable review sync** on each device. Open **Practice lab → Review** to see bookmarks and retries. The encrypted copy includes question text, skill, role, company, hints, criteria and the five latest retries per question with feedback. These may contain personal details. Original interview answers, full reports and recordings stay on the device.
+
+Hotseat merges changes on reconnect, when you return to the app and after edits. **Sync reviews now** checks immediately. **Pause review sync** stops updates here and leaves existing copies intact. To remove a bookmark and its retries across synced devices, choose **Retry → Remove saved review → Confirm removal** while sync is enabled. The original report remains available. Reviews and summaries share the same encrypted storage limit. If space runs out, export your data and remove older reviews.
+
+**Settings → Download my data** creates a ZIP of the current profile's interviews, reports, courses, reviews, offline draft and preferences. You can include recordings and the synced copy. The ZIP contains readable private data. Store it securely. Hotseat excludes passwords, sync codes and API credentials.
+
+To delete a signed-in account permanently, select **Delete all my data**, enter your username and choose **Delete everything**. This removes the account, synced copy and current local profile. Other devices retain their own local records. Use **Delete on this device only** on those devices to clear them.
 
 ### Owner dashboard
 
@@ -359,7 +374,7 @@ The code contains a random 256-bit key. It stays in browser storage until discon
 
 #### Checking availability
 
-**Settings → Check progress database** uses [the sync health endpoint](https://hotseat-black-chi.vercel.app/api/health/sync). It verifies gateway access and table permissions without fetching user records. A healthy result returns HTTP 200. Unavailable storage returns 503 and logs a generic warning. A warm server instance reuses its last result for up to one minute. This is an on-demand check.
+**Settings → Check progress database** uses [the sync health endpoint](https://hotseat-black-chi.vercel.app/api/health/sync). It verifies gateway access and table permissions without fetching user records. A healthy result returns HTTP 200. Unavailable storage returns 503 and logs a generic warning. A warm server instance reuses its last result for up to one minute. The [sync health workflow](https://github.com/Shashank17singh/Hotseat/actions/workflows/sync-health.yml) is scheduled for minutes 7 and 37 of every hour. Three failed attempts mark the run as failed. Delivery of GitHub Actions notifications depends on your GitHub settings. Hotseat also checks every five minutes while a connected tab is visible and shows an in-app warning during outages.
 
 #### Hosting your own sync endpoint
 

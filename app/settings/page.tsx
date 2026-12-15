@@ -2,6 +2,8 @@
 
 import { account } from "@/lib/identity";
 import { AccountPanel, SyncHealth } from "./Account";
+import { ReviewSync } from "./ReviewSync";
+import { ExportProfile } from "./ExportProfile";
 import { Install } from "@/components/Install";
 import { useEffect, useState } from "react";
 import { TopBar } from "@/components/TopBar";
@@ -15,6 +17,7 @@ export default function SettingsPage() {
   const [signedIn, setSignedIn] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [deviceOnly, setDeviceOnly] = useState(false);
+  const [confirmName, setConfirmName] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletion, setDeletion] = useState<"idle" | "busy" | "done" | "failed">("idle");
   const [usage, setUsage] = useState<{ count: number; bytes: number } | null>();
@@ -48,6 +51,7 @@ export default function SettingsPage() {
   }
 
   async function wipe(localOnly = false) {
+    if (!localOnly && signedIn && (!account() || confirmName.trim().toLowerCase() !== account()?.username)) return;
     setDeletion("busy");
     try {
       await deleteEverything(localOnly);
@@ -88,6 +92,7 @@ export default function SettingsPage() {
         </section>
 
         {!signedIn && <SyncSettings key={deletion === "done" ? "sync-cleared" : "sync-active"} disabled={deletion === "busy"} />}
+        {signedIn && <ReviewSync />}
         <SyncHealth />
         <Install />
 
@@ -118,6 +123,7 @@ export default function SettingsPage() {
               </div>)}
         </section>
 
+        <ExportProfile disabled={deletion === "busy"} />
         <section className="section" aria-labelledby="data-head">
           <h2 id="data-head">Where your data goes</h2>
           <ul className="list">
@@ -128,18 +134,20 @@ export default function SettingsPage() {
             <li>JavaScript and SQL run locally. Running Python, Java or C++ sends your source code and tests to Wandbox after you opt in.</li>
             <li>To fact-check a lesson, only the skill&apos;s name, such as FastAPI, is sent to Context7 to find its documentation.</li>
             <li>In Chrome and Edge, live captions are processed by your browser&apos;s speech service.</li>
-            <li>Full reports and lessons stay in this browser. Optional sync stores encrypted progress summaries in Supabase.</li>
+            <li>Full reports and lessons stay in this browser. Optional sync stores encrypted progress summaries in Supabase. Review sync also includes bookmarked questions and retries when enabled.</li>
           </ul>
           <div className="btn-row" style={{ marginTop: "var(--space-md)" }}>
             {confirmDelete ? (
               <>
-                <span>{signedIn ? "Delete everything permanently deletes your Hotseat account, its synced summaries and this profile’s local data. Device only clears this profile here and signs out. Guest data is separate." : "Delete everything removes local data and any connected cloud copy. Device only clears this browser and disconnects it. Save your sync code first to keep access to the cloud copy."}</span>
-                <button type="button" className="btn btn--danger" disabled={deletion === "busy"} onClick={() => void wipe()}>Delete everything</button>
+                <span>{signedIn ? "Delete everything permanently deletes your Hotseat account, its synced summaries and reviews, and this profile’s local data. Other devices retain local files. Device only clears this profile here and signs out. Guest data is separate." : "Delete everything removes local data and any connected cloud copy. Device only clears this browser and disconnects it. Save your sync code first to keep access to the cloud copy."}</span>
+                {signedIn && <label className="field">Type {account()?.username} to confirm permanent account deletion
+                  <input className="input" autoComplete="off" spellCheck={false} value={confirmName} onChange={e => setConfirmName(e.target.value)} /></label>}
+                <button type="button" className="btn btn--danger" disabled={deletion === "busy" || (signedIn && (!account() || confirmName.trim().toLowerCase() !== account()?.username))} onClick={() => void wipe()}>Delete everything</button>
                 <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => void wipe(true)}>Delete on this device only</button>
                 <button type="button" className="btn" disabled={deletion === "busy"} onClick={() => setConfirmDelete(false)}>Keep them</button>
               </>
             ) : (
-              <button type="button" className="btn btn--danger" onClick={() => { setDeletion("idle"); setConfirmDelete(true); }}>Delete all my data</button>
+              <button type="button" className="btn btn--danger" onClick={() => { setDeletion("idle"); setConfirmName(""); setConfirmDelete(true); }}>Delete all my data</button>
             )}
           </div>
           {deletion === "done" && <p className="field__help" role="status" style={{ marginTop: "var(--space-xs)" }}>{deviceOnly ? "Local practice removed. Any cloud copy is unchanged." : "All interviews, recordings and courses were deleted."} Settings, saved API key and setup draft cleared.</p>}

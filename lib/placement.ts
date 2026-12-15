@@ -41,6 +41,6 @@ export function placementPlan(project: string, variant = 0, track: Track = "gene
       signals: [first, second, "I used a specific example.", "I explained my reasoning clearly."],
     }))],
   };
-  tailor(plan.questions, track);
+  tailor(plan.questions, track, variant);
   return plan;
 }

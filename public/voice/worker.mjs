@@ -120,6 +120,12 @@ async function render({ engine, process }, text, rate) {
   if (!(peak > 0.001)) throw new Error("No speech generated");
   const gain = Math.min(2, 0.95 / peak);
   for (let i = 0; i < audio.length; i++) audio[i] *= gain;
+  // Smooth the edges at phrase boundaries to avoid sudden waveform jumps.
+  const ramp = Math.min(120, Math.floor(audio.length / 2));
+  for (let i = 0; i < ramp; i++) {
+    audio[i] *= i / ramp;
+    audio[audio.length - i - 1] *= i / ramp;
+  }
   return audio;
 }
 
