@@ -1,5 +1,5 @@
 import { tailor, tracks, type Track } from "./rounds";
-import type { InterviewPlan, PlannedQuestion } from "./types";
+import type { InterviewPlan, PlannedQuestion, Session } from "./types";
 import { tasks, type Task } from "./lab";
 
 function coding(task: Task): PlannedQuestion {
@@ -13,7 +13,35 @@ function coding(task: Task): PlannedQuestion {
   };
 }
 
-export function placementPlan(project: string, variant = 0, track: Track = "general"): InterviewPlan {
+export type Level = "adaptive" | "easy" | "medium" | "hard";
+export function roundLevel(level: Level, history: Session[], company: string | undefined, role: string) {
+  if (level !== "adaptive") return level;
+  const recent = history.filter(s => s.config.placement && s.config.company === company &&
+    s.config.role.trim().toLowerCase() === role.trim().toLowerCase() && s.status === "complete" &&
+    s.report?.questions.filter(q => q.assessed).length === 15)
+    .sort((a,b) => b.createdAt-a.createdAt).slice(0,3);
+  if (!recent.length) return "medium";
+  const mean = recent.reduce((sum,s) => sum + s.report!.overall,0) / recent.length;
+  return mean < 50 ? "easy" : mean >= 80 ? "hard" : "medium";
+}
+
+const challenges = [
+  "What evidence would show your contribution made a difference?",
+  "Which step becomes the bottleneck if traffic grows tenfold?",
+  "How would you catch a similar issue before the next release?",
+  "How would heavy write traffic affect your decision?",
+  "Which requirement would force you to reconsider your design?",
+  "How would you test your explanation without access to production?",
+  "What could go wrong if another request arrived at the same time?",
+  "What would you change if your budget were cut in half?",
+  "What would happen if one downstream service stopped responding?",
+  "Which metric would convince you to change your decision?",
+  "What evidence would have changed your mind?",
+  "Which risk would make you postpone the demo?",
+  "How would you teach a teammate to avoid your first mistake?",
+];
+
+export function placementPlan(project: string, variant = 0, track: Track = "general", level: Exclude<Level,"adaptive"> = "medium"): InterviewPlan {
   const topic = project.trim() ? "your project " + project.trim().slice(0, 80) : "one project from your résumé";
   const prompts = [
     ["Project ownership", "Walk me through " + topic + ". What did you personally build and who used it?", "Describe one feature you owned from request to release.", "I named the user and their problem.", "I separated my own work from the team’s work."],
@@ -42,5 +70,14 @@ export function placementPlan(project: string, variant = 0, track: Track = "gene
     }))],
   };
   tailor(plan.questions, track, variant);
+  for (const [i,q] of plan.questions.entries()) {
+    if (level === "easy") {
+      q.question += " " + q.hint;
+      q.hint = "Work through a small example, then explain how you would check your answer.";
+    } else if (level === "hard" && i >= 2) {
+      q.question += " " + challenges[i-2];
+      q.signals.push("I addressed the additional constraint with a concrete example.");
+    }
+  }
   return plan;
 }

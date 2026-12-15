@@ -1,5 +1,6 @@
 "use client";
 
+import { taskForQuestion } from "@/lib/lab";
 import { useState } from "react";
 import type { SelfRatings } from "@/lib/practice";
 import type { Session } from "@/lib/types";
@@ -9,7 +10,8 @@ export function SelfReview({ session, onFinish }: { session: Session; onFinish: 
   const answered = session.plan.questions.filter((q) =>
     session.turns.some((t) => t.questionId === q.id && !t.skipped && (t.answer || t.code)),
   );
-  const pending = answered.filter((question) => !ratings[question.id]?.length).length;
+  const tested = (id: string) => session.config.placement && taskForQuestion(id);
+  const pending = answered.filter((question) => !tested(question.id) && !ratings[question.id]?.length).length;
 
   function toggle(id: string, point: number) {
     setRatings((current) => {
@@ -24,9 +26,10 @@ export function SelfReview({ session, onFinish }: { session: Session; onFinish: 
     <form onSubmit={(event) => { event.preventDefault(); if (!pending) onFinish(ratings); }}>
       <h1>Review your answers</h1>
       <p className="page__sub">Check only points you can find in your answer. Each counts equally. Skipped questions score zero.</p>
-      {answered.map((question, index) => (
+      {session.timedOut && <p role="status">Time is up. Your last draft was submitted and unanswered questions count as skips.</p>}
+      {answered.map((question) => (
         <section className="section" key={question.id}>
-          <h2>{index + 1}. {question.competency}</h2>
+          <h2>{session.plan.questions.indexOf(question) + 1}. {question.competency}</h2>
           {session.turns.filter((t) => t.questionId === question.id).map((item) => (
             <div className="practice-context" key={item.id}>
               <p><strong>{item.prompt}</strong></p>
@@ -34,7 +37,7 @@ export function SelfReview({ session, onFinish }: { session: Session; onFinish: 
               {item.code && <pre className="code">{item.code}</pre>}
             </div>
           ))}
-          <fieldset className="self-check">
+          {tested(question.id) ? <p className="section__note">Hotseat will run your submitted code locally and score the percentage of tests passed.</p> : <fieldset className="self-check">
             <legend>What did you cover?</legend>
             {[...question.signals, "None of these"].map((signal, i) => {
               const point = i === question.signals.length ? -1 : i;
@@ -45,7 +48,7 @@ export function SelfReview({ session, onFinish }: { session: Session; onFinish: 
                 </label>
               );
             })}
-          </fieldset>
+          </fieldset>}
         </section>
       ))}
       <div className="summary-bar">

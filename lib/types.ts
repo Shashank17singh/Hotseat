@@ -248,6 +248,9 @@ export type Session = {
   courseId?: string;
   deviceMode?: DeviceMode;
   audioOnly?: boolean;
+  timeLimitMinutes?: number;
+  deadline?: number;
+  timedOut?: boolean;
   answerDraft?: { turnId: string; text: string; code: string };
   practiceActivity?: PracticeActivity;
   clarifications?: { turnId: string; ask: string; answer: string }[];

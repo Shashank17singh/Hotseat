@@ -15,6 +15,8 @@ import { paceNote, summarizeDelivery } from "@/lib/metrics";
 import { CAMERA_CUE_LABELS } from "@/lib/presence";
 import { heatStep, scorecard } from "@/lib/score";
 import { feedCourse, loadClip, loadSession, saveSession, writeSetupDraft } from "@/lib/storage";
+import { taskForQuestion } from "@/lib/lab";
+import { placementGrades } from "@/lib/grading";
 import { guidedReport, practiceDraft } from "@/lib/practice";
 import { introTip } from "@/lib/conversation";
 import { countWords } from "@/lib/metrics";
@@ -148,7 +150,7 @@ export function ReportView({ id }: { id: string }) {
     setError(undefined);
     try {
       const report = current.config.selfReview
-        ? guidedReport(current, ratings ?? {})
+        ? guidedReport(current, ratings ?? {}, await placementGrades(current))
         : await createReport({ config: current.config, questions: current.plan.questions, turns: current.turns });
       const scored: Session = { ...current, report, status: "complete", updatedAt: Date.now() };
       const finished: Session = { ...scored, reopened: await feedCourse(scored) };
@@ -198,7 +200,7 @@ export function ReportView({ id }: { id: string }) {
   if (status === "error") return <Notice error={error} onRetry={() => session && void generate(session)} />;
   if (status === "self" && session) return (
     <>
-      {error !== undefined && <p role="alert" className="notice">Could not save your review. Check browser storage and try again.</p>}
+      {error !== undefined && <p role="alert" className="notice">Could not finish your review. Check browser storage and local test files, then try again.</p>}
       <SelfReview session={session} onFinish={(ratings) => void generate(session, ratings)} />
     </>
   );
@@ -404,7 +406,7 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
                 {question.jobRequirement && <div><p className="review__label">Job requirement</p><p>{question.jobRequirement}</p></div>}
                 {question.signals.length > 0 && <div><p className="review__label">What a strong answer covers</p><ul className="list">{question.signals.map((signal, i) => <li key={i}>{signal}</li>)}</ul></div>}
                 {exchange.map((turn) => <TurnBlock key={turn.id} turn={turn} sessionId={session.id} moments={review?.moments?.filter((moment) => moment.turnId === turn.id) ?? []} />)}
-                {review?.whatWorked && <div><p className="review__label">What worked</p><p>{review.whatWorked}</p></div>}
+                {review?.whatWorked && <div><p className="review__label">{session.config.placement && taskForQuestion(question.id) ? "Local tests" : "What worked"}</p><p>{review.whatWorked}</p></div>}
                 {review?.whatToImprove && <div><p className="review__label">What to improve</p><p>{review.whatToImprove}</p></div>}
                 {review?.betterAnswer && <div><p className="review__label">A stronger answer</p><p>{review.betterAnswer}</p></div>}
               </div>

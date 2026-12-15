@@ -71,11 +71,11 @@ test("a placement bookmark can be retried and compared without changing the repo
   await page.getByText("Retry",{exact:true}).click();
   await page.getByRole("textbox",{name:/Solution.*JavaScript/}).fill("function solve() { return [0,1] }");
   await page.getByRole("button",{name:"Review new answer"}).click();
-  await page.getByRole("checkbox").first().check();
+  await expect(page.getByText(/Local score · 40/)).toBeVisible();
   await page.getByRole("button",{name:"Save retry"}).click();
   await expect(page.getByText(/Retry saved/)).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/Last retry 25/)).toBeVisible();
+  await expect(page.getByText(/Last retry 40/)).toBeVisible();
   await page.getByText("Compare previous answers").click();
   await expect(page.getByText(/function solve/).last()).toBeVisible();
   await page.locator("#code").fill("function solve() { return []; }");
@@ -88,6 +88,7 @@ test("a placement bookmark can be retried and compared without changing the repo
   await expect(page.getByText(/Retry saved/)).toBeVisible();
   await page.reload();
   await expect(page.getByText("AI review · 72/100").first()).toBeVisible();
+  await expect(page.getByText(/Last two test scores · 40 → 20/)).toBeVisible();
   await page.getByText("Open original report").click();
   await expect(page.getByTestId("overall")).toContainText("0");
 });
@@ -102,7 +103,7 @@ test("offline navigation uses public cards and leaves private traffic out of cac
   await page.getByRole("button",{name:"Next question"}).click();
   await page.getByText("Check my answer").click();
   await expect(page.locator("#answer")).toContainText("complement");
-  const paths = await page.evaluate(async () => (await (await caches.open("hotseat-offline-v2")).keys()).map((r) => new URL(r.url).pathname));
+  const paths = await page.evaluate(async () => (await (await caches.open("hotseat-offline-v3")).keys()).map((r) => new URL(r.url).pathname));
   expect(paths.sort()).toEqual(["/hotseat-192.png","/hotseat-512.png","/lab/v1/javascript.js","/lab/v1/offline.js","/lab/v1/sql-wasm-browser.wasm","/lab/v1/sql.js","/offline.css","/offline.html","/offline.js"]);
 });
 

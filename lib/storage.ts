@@ -1,6 +1,7 @@
 "use client";
 
-import { forgetRound } from "./offline-draft";
+import { clearSolutions } from "./lab-drafts";
+import { clearRounds } from "./offline-draft";
 import { scoped } from "./identity";
 import { clearNotes, removeNotes } from "./review";
 import { clear, createStore, del, entries, get, set } from "idb-keyval";
@@ -229,8 +230,9 @@ export async function deleteEverything(localOnly = false) {
   if (!localOnly) await eraseCloud();
   disconnect();
   const results = await Promise.allSettled([
-    clear(sessions), clear(clips), clear(courses), clearNotes(), clearVoice(), forgetRound(),
+    clear(sessions), clear(clips), clear(courses), clearNotes(), clearVoice(), clearRounds(),
     Promise.resolve().then(() => {
+      clearSolutions();
       localStorage.removeItem(SETTINGS_KEY);
       localStorage.removeItem(PROVIDER_KEY);
       sessionStorage.removeItem(PERSONAL_KEY);

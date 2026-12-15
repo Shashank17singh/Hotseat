@@ -1,8 +1,10 @@
 import init from "sql.js";
 
 self.onmessage = async ({ data: { source, cases } }) => {
+  let ready = false;
   try {
     const SQL = await init({ locateFile: (file) => new URL(file, import.meta.url).href });
+    ready = true;
     self.postMessage({ ready: true });
     if (!/^\s*(select|with)\b/i.test(source)) throw Error("Use a SELECT query or a WITH clause.");
     const results = [];
@@ -28,6 +30,6 @@ self.onmessage = async ({ data: { source, cases } }) => {
     }
     self.postMessage({ results });
   } catch (error) {
-    self.postMessage({ error: String(error?.message ?? error).slice(0, 240) });
+    self.postMessage({ unavailable: !ready, error: String(error?.message ?? error).slice(0, 240) });
   }
 };

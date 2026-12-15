@@ -14,6 +14,7 @@ import { errorMessage } from "@/components/Notice";
 import { nextTurn } from "@/lib/api-client";
 import { difficultyOf, estimatedMinutes } from "@/lib/catalog";
 import { closingSuggestions, QUESTION_LIMIT } from "@/lib/conversation";
+import { RoundTimer } from "@/components/RoundOptions";
 import { LabEditor } from "@/components/LabEditor";
 import { taskForQuestion } from "@/lib/lab";
 import { guidedReply } from "@/lib/practice";
@@ -301,7 +302,9 @@ export function Room({ session }: { session: Session }) {
           </div>
         </div>
         <div className="room__progress">
-          <span>{inLobby && !isResume ? `About ${minutes} min` : introducing ? "Introduction" : candidate ? "Your questions" :
+          {state.session.deadline && phase !== "finished" && <RoundTimer until={state.session.deadline} onExpire={() => dispatch({type:"timeout"})} />}
+          <span>{inLobby && !isResume && session.config.placement ? (session.timeLimitMinutes ? session.timeLimitMinutes + " min" : "Untimed") + " · " + session.config.difficulty :
+            inLobby && !isResume ? `About ${minutes} min` : introducing ? "Introduction" : candidate ? "Your questions" :
             `Question ${state.questionIndex + 1} of ${state.session.plan.questions.length}`}</span>
           <ol className="steps" aria-hidden="true">
             {state.session.plan.questions.map((q, i) => (

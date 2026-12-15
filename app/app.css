@@ -506,3 +506,6 @@ html:has(.summary-bar) { scroll-padding-bottom: 8rem; }
 .archive input { width: 18px; height: 18px; accent-color: var(--color-accent); }
 .archive .btn { margin-top: 12px; }
 .sync-warning { max-width: 960px; margin: 10px auto; }
+.round-timer { color: var(--color-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.round-timer[data-urgent=true] { color: var(--color-danger, #fca5a5); }
+.room__progress:has(.round-timer) { flex-wrap: wrap; gap: var(--space-xs); }

@@ -34,7 +34,7 @@ test("an offline interview runs local code, resumes a draft, scores and appears 
   await expect(page.getByText(/12 skipped/)).toBeVisible();
   await page.getByRole("checkbox").first().check();
   await button(page,"Save offline report").click();
-  await expect(page.getByText("Your score · 2/100")).toBeVisible();
+  await expect(page.getByText("Your score · 3/100")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await context.setOffline(false);
   await page.goto("/history");
@@ -44,9 +44,11 @@ test("an offline interview runs local code, resumes a draft, scores and appears 
   await button(page,"Download my data").click();
   const archive = await JSZip.loadAsync(await readFile(await (await saved).path()));
   const data = JSON.parse(await archive.file("hotseat.json")!.async("string"));
-  expect(data.sessions[0].report.overall).toBe(2);
+  expect(data.sessions[0].report.overall).toBe(3);
   expect(data.sessions[0].turns[2].answer).toBe("I built a reporting dashboard.");
-  expect(data.offlineDraft).toBeUndefined();
+  expect(data.offlineDrafts).toEqual([]);
+  expect(data.sessions[0].report.questions[0].score).toBe(20);
+  expect(data.sessions[0].report.questions[1].score).toBe(0);
 });
 
 test("encrypted reviews reach another opted-in browser without a full report or API credentials", async ({page,browser}) => {

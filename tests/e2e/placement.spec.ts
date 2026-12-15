@@ -30,10 +30,10 @@ test("placement interview runs both editors and reaches a local 15-question repo
   }
   await expect(page.getByRole("heading", { name: "Review your answers" })).toBeVisible();
   await expect(page.locator("pre.code").first()).toContainText("new Map");
-  await expect(page.locator(".self-check")).toHaveCount(15);
+  await expect(page.locator(".self-check")).toHaveCount(13);
   for (const list of await page.locator(".self-check").all()) await list.getByRole("checkbox").first().check();
   await page.getByRole("button", { name: "Save self-assessment" }).click();
-  await expect(page.getByTestId("overall")).toBeVisible();
+  await expect(page.getByTestId("overall")).toContainText("35");
   await page.goto("/history");
   await expect(page.getByRole("heading", { name: "Interview readiness" })).toBeVisible();
   await expect(page.getByLabel("Readiness group").locator("option:checked")).toContainText("Placement");

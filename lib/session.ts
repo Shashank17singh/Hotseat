@@ -51,6 +51,7 @@ export type RoomAction =
   | { type: "skip" }
   | { type: "reply"; reply: TurnReply }
   | { type: "end" }
+  | { type: "timeout" }
   | { type: "retry" }
   | { type: "fail"; message: string };
 
@@ -203,7 +204,26 @@ function completeConversationTurn(state: RoomState, turn?: Turn): RoomState {
 export function reduce(state: RoomState, action: RoomAction): RoomState {
   const { session } = state;
 
+  if (session.timeLimitMinutes && session.config.placement) {
+    if (state.phase === "finished") return state;
+    if (action.type === "timeout" || (session.deadline && Date.now() >= session.deadline)) {
+      const turns = session.plan.questions.map(q => {
+        const turn = session.turns.find(t => t.questionId === q.id) ?? makeTurn(session,q,"main",q.question);
+        if (isResolved(turn)) return turn;
+        const current = currentTurn(state)?.id === turn.id;
+        const answer = current ? state.draft.trim() : "";
+        const code = current ? state.draftCode.trim() || undefined : undefined;
+        return {...turn, answer, code, skipped:!answer && !code};
+      });
+      return {...state,...clearDraft(),phase:"finished",spoken:"",error:undefined,
+        session:{...session,turns,timedOut:true,status:"awaiting_report",updatedAt:Date.now(),answerDraft:undefined}};
+    }
+    if (action.type === "begin" && !session.deadline && state.phase === "ready") {
+      return reduce({...state,session:{...session,deadline:Date.now()+session.timeLimitMinutes*60000}},action);
+    }
+  }
   switch (action.type) {
+    case "timeout": return state;
     case "begin": {
       if (state.phase !== "ready") return state;
       if (session.conversation?.pending) {

@@ -1,5 +1,5 @@
 // Cache only public practice assets and explicitly requested voice runtime modules. Never store sessions, server responses or API requests.
-const nameOfCache = "hotseat-offline-v2";
+const nameOfCache = "hotseat-offline-v3";
 const paths = ["/offline.html", "/offline.js", "/offline.css", "/hotseat-192.png", "/hotseat-512.png",
   "/lab/v1/offline.js", "/lab/v1/javascript.js", "/lab/v1/sql.js", "/lab/v1/sql-wasm-browser.wasm"];
 self.addEventListener("install", (event) => {
