@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { DIFFICULTIES, INTERVIEW_TYPES, SENIORITIES, labelOf } from "@/lib/catalog";
 import { tracks, type Track } from "@/lib/rounds";
-import { practiceWeek, readiness } from "@/lib/readiness";
+import { Roadmap } from "./Roadmap";
+import { readiness } from "@/lib/readiness";
 import type { Summary } from "@/lib/summaries";
 import type { Session } from "@/lib/types";
 
@@ -22,7 +23,7 @@ export function Readiness({ sessions, synced }: { sessions: Session[]; synced: S
   if (!group) return null;
   const { count, average, latest, change, skills } = group;
   const focus = skills[0]?.label;
-  const week = practiceWeek(skills);
+  const scope = JSON.stringify([active,group.id]);
   return <section className="section readiness" aria-labelledby="readiness-title">
     <div className="lab-heading">
       <h2 id="readiness-title">Interview readiness</h2>
@@ -59,9 +60,7 @@ export function Readiness({ sessions, synced }: { sessions: Session[]; synced: S
         <meter aria-label={skill.label + " average"} min={0} max={100} value={skill.average} />
       </div>)}</div>
     </div> : <p className="section__note">Complete a scored answer to see skill recommendations.</p>}
-    {!!week.length && <details className="ready-week">
-      <summary>Seven-day practice plan</summary>
-      <ol className="lab-plan">{week.map((item, i) => <li key={item}><span>Day {i + 1}</span>{item}</li>)}</ol>
-    </details>}
+    {!!skills.length && <Roadmap key={scope} scope={scope} skills={skills}
+      href={active ? "/practice?company="+active : group.config.placement ? "/practice" : "/setup"} />}
   </section>;
 }

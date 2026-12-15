@@ -1,3 +1,4 @@
+import { gradingCases } from "./grading-cases";
 import { taskForQuestion, type Task } from "./lab";
 import type { Session } from "./types";
 
@@ -8,7 +9,8 @@ export const percent = ({passed,total}: Grade) => Math.round(100 * passed / tota
 // Always evaluate the submitted text in the same isolated worker as the lab.
 // Loading failures are retryable and must never count as incorrect submissions.
 export function gradeCode(task: Task, source: string): Promise<Grade> {
-  const total = task.cases.length;
+  const cases = gradingCases(task);
+  const total = cases.length;
   if (!source.trim()) return Promise.resolve({passed:0,total,error:"No code submitted."});
   return new Promise((resolve,reject) => {
     if (task.language !== "javascript" && task.language !== "sql") return reject(Error("Local tests only."));
@@ -31,7 +33,7 @@ export function gradeCode(task: Task, source: string): Promise<Grade> {
         finish({passed:0,total,error:String(data.error).slice(0,240)});
       } else finish();
     };
-    worker.postMessage({source,cases:task.cases});
+    worker.postMessage({source,cases});
   });
 }
 

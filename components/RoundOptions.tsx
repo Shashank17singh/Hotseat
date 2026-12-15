@@ -3,15 +3,27 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { Level } from "../lib/placement";
 
-export function RoundOptions({level, setLevel, minutes, setMinutes, typed}: {
+export function RoundOptions({level, setLevel, minutes, setMinutes, typed, strict, setStrict}: {
+  strict:boolean; setStrict:(on:boolean)=>void;
   level:Level; setLevel:(value:Level)=>void;
   minutes:number; setMinutes:(value:number)=>void; typed:boolean;
 }) {
   return <>
+    {typed && <label className="tick strict-choice">
+      <input type="checkbox" checked={strict} onChange={e => {
+        const on = e.target.checked;
+        setStrict(on);
+        if (on && !minutes) setMinutes(30);
+        if (on && level !== "hard") setLevel("medium");
+      }}/>
+      <span>Strict simulation
+        <small>Timed, one pass, no hints or test runs before submission.</small>
+      </span>
+    </label>}
     <label className="field"><span className="field__label">Round difficulty</span>
       <select className="input" value={level} onChange={e => setLevel(e.target.value as Level)}>
-        <option value="adaptive">Adaptive</option>
-        <option value="easy">Easy · guided prompts</option>
+        {!strict && <option value="adaptive">Adaptive</option>}
+        {!strict && <option value="easy">Easy · guided prompts</option>}
         <option value="medium">Medium · standard</option>
         <option value="hard">Hard · extra constraints</option>
       </select>
@@ -19,7 +31,7 @@ export function RoundOptions({level, setLevel, minutes, setMinutes, typed}: {
     </label>
     <label className="field"><span className="field__label">Interview timer</span>
       <select className="input" value={typed ? minutes : 0} disabled={!typed} onChange={e => setMinutes(Number(e.target.value))}>
-        <option value="0">Untimed</option>
+        {!strict && <option value="0">Untimed</option>}
         {[15,30,45,60].map(n => <option value={n} key={n}>{n} minutes</option>)}
       </select>
       {!typed ? <span className="field__help">Choose typed answers to use a timed round.</span> :

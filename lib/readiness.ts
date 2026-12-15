@@ -56,3 +56,29 @@ export function practiceWeek(skills: { label: string }[]) {
     "Repeat a comparable interview and check how your score changed.",
   ];
 }
+
+export function preparationTasks(skills:{label:string}[], days:number) {
+  if (!skills.length) return [];
+  const focus = skills.slice(0,4);
+  const week = practiceWeek(focus);
+  return Array.from({length:days},(_,i) => {
+    const skill = focus[i%focus.length].label;
+    const other = focus[(i+1)%focus.length].label;
+    if (i < week.length) return week[i];
+    if (i === days-1) return "Repeat your target interview and compare your scores and skipped questions with day one.";
+    if (i === days-2) return "Rehearse the weakest answer on "+skill+" and explain how you verified the result.";
+    if (i%7 === 6) return "Run a timed interview. Check how many questions you completed and choose one answer to redo.";
+    const drills = [
+      "Trace a real example of "+skill+" from input to outcome. Identify one failure point.",
+      "Solve a fresh problem involving "+skill+" and test an edge case.",
+      "Record a 90-second answer about "+skill+". Cut vague phrases and try it again.",
+      "Compare two approaches to "+skill+" and explain when each wins.",
+      focus.length > 1 ? "Link "+skill+" to "+other+" in a project you can defend." : "Explain how you used "+skill+" in your most recent project.",
+      "Retry a saved question on "+skill+" without hints and compare your evidence.",
+      "Explain how you would measure an improvement in "+skill+".",
+      "Sketch a small example of "+skill+" and test the assumptions you made.",
+      "Explain "+skill+" to a new team member and answer one follow-up.",
+    ];
+    return drills[(i-7)%drills.length];
+  });
+}

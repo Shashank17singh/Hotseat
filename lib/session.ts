@@ -94,7 +94,7 @@ export function candidateRequest(state: RoomState) {
   if (/^(?:(?:can|could|would) you )?(?:repeat(?: the question| that| it| the last question)?|say (?:that|it|the question) again)(?: again)?$/.test(text)) {
     return { ask: "Could you repeat the question?", answer: "" };
   }
-  if (state.session.conversation?.pending) return;
+  if (state.session.conversation?.pending || state.session.strict) return;
   const options = clarificationOptions(state.session.config, currentQuestion(state).answerFormat === "code");
   if (/^(?:(?:can|could|would) you )?(?:give me (?:some |more )?context|clarify (?:the question|that))$/.test(text)) return options[0];
   return options.find(({ ask }) => clean(ask) === text);
@@ -204,9 +204,11 @@ function completeConversationTurn(state: RoomState, turn?: Turn): RoomState {
 export function reduce(state: RoomState, action: RoomAction): RoomState {
   const { session } = state;
 
+  if (session.strict && (action.type === "show_hint" || action.type === "clarify")) return state;
   if (session.timeLimitMinutes && session.config.placement) {
     if (state.phase === "finished") return state;
-    if (action.type === "timeout" || (session.deadline && Date.now() >= session.deadline)) {
+    const expired = action.type === "timeout" || !!(session.deadline && Date.now() >= session.deadline);
+    if (expired || (action.type === "end" && session.deadline)) {
       const turns = session.plan.questions.map(q => {
         const turn = session.turns.find(t => t.questionId === q.id) ?? makeTurn(session,q,"main",q.question);
         if (isResolved(turn)) return turn;
@@ -216,7 +218,7 @@ export function reduce(state: RoomState, action: RoomAction): RoomState {
         return {...turn, answer, code, skipped:!answer && !code};
       });
       return {...state,...clearDraft(),phase:"finished",spoken:"",error:undefined,
-        session:{...session,turns,timedOut:true,status:"awaiting_report",updatedAt:Date.now(),answerDraft:undefined}};
+        session:{...session,turns,timedOut:expired,status:"awaiting_report",updatedAt:Date.now(),answerDraft:undefined}};
     }
     if (action.type === "begin" && !session.deadline && state.phase === "ready") {
       return reduce({...state,session:{...session,deadline:Date.now()+session.timeLimitMinutes*60000}},action);

@@ -27,7 +27,7 @@ export function ExportProfile({ disabled }: { disabled: boolean }) {
   }
   return <section className="section archive" aria-labelledby="archive-title">
     <h2 id="archive-title">Export my data</h2>
-    <p className="section__note">Save this profile’s interviews, reports, courses, offline and coding drafts, reviews and settings as a ZIP. It includes private text in readable form. Keep it safe. Passwords, sync codes and API credentials are excluded.</p>
+    <p className="section__note">Save this profile’s interviews, reports, courses, plans, offline and coding drafts, answer drafts, reviews and settings as a ZIP. It includes private text in readable form. Keep it safe. Passwords, sync codes and API credentials are excluded.</p>
     <label><input type="checkbox" checked={audio} disabled={busy} onChange={e => setAudio(e.target.checked)} /> Include saved recordings</label>
     <label><input type="checkbox" checked={cloud} disabled={busy} onChange={e => setCloud(e.target.checked)} /> Include the synced copy if connected</label>
     <button type="button" className="btn" disabled={disabled || busy} onClick={() => void download()}>{busy ? "Preparing export…" : "Download my data"}</button>

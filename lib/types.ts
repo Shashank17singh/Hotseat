@@ -236,6 +236,9 @@ export function deviceModeOf(saved: { deviceMode?: DeviceMode; audioOnly?: boole
 }
 
 export type Session = {
+  localRevision?: string;
+  strict?: boolean;
+  defence?: boolean;
   id: string;
   createdAt: number;
   updatedAt: number;

@@ -1,3 +1,4 @@
+import { addMissing } from "./import-rows";
 import { clear, createStore, entries } from "idb-keyval";
 import { sameSpace, scoped } from "./identity";
 import type { SelfRatings } from "./practice";
@@ -43,4 +44,10 @@ export function changeRound(before: Draft | undefined, next?: Draft) {
       else db.delete(key);
     };
   }));
+}
+
+export async function restoreRounds(rows:Draft[]) {
+  const existing = new Set((await readRounds()).map(row=>row.session.id));
+  return addMissing<Draft>(store,rows.filter(row=>!existing.has(row.session.id))
+    .map(row=>[row.session.id,{...row,revision:crypto.randomUUID(),legacy:false}]));
 }

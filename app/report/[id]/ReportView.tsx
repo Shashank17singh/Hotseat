@@ -14,7 +14,8 @@ import { DIFFICULTIES, INTERVIEW_TYPES, labelOf } from "@/lib/catalog";
 import { paceNote, summarizeDelivery } from "@/lib/metrics";
 import { CAMERA_CUE_LABELS } from "@/lib/presence";
 import { heatStep, scorecard } from "@/lib/score";
-import { feedCourse, loadClip, loadSession, saveSession, writeSetupDraft } from "@/lib/storage";
+import { checklistKey, writeAnswerDraft } from "@/lib/answer-drafts";
+import { SessionConflict, feedCourse, loadClip, loadSession, saveSession, writeSetupDraft } from "@/lib/storage";
 import { taskForQuestion } from "@/lib/lab";
 import { placementGrades } from "@/lib/grading";
 import { guidedReport, practiceDraft } from "@/lib/practice";
@@ -133,15 +134,16 @@ export function ReportView({ id }: { id: string }) {
   const [session, setSession] = useState<Session | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState<unknown>();
-  const [saveStatus, setSaveStatus] = useState<"saved" | "pending" | "failed">("saved");
+  const [saveStatus, setSaveStatus] = useState<"saved" | "pending" | "failed" | "conflict">("saved");
 
   const persist = useCallback(async (finished: Session) => {
     setSaveStatus("pending");
     try {
       await saveSession(finished);
+      writeAnswerDraft(checklistKey(finished.id));
       setSaveStatus("saved");
-    } catch {
-      setSaveStatus("failed");
+    } catch (err) {
+      setSaveStatus(err instanceof SessionConflict ? "conflict" : "failed");
     }
   }, []);
 
@@ -215,11 +217,12 @@ export function ReportView({ id }: { id: string }) {
 
   return (
     <>
-      {saveStatus !== "saved" && <div className="notice" role="alert">
+      {saveStatus === "conflict" ? <p className="notice" role="alert">This interview changed or was deleted in another tab. Download this report to keep a copy.</p> : saveStatus !== "saved" && <div className="notice" role="alert">
         <p>Your report is open in this tab. Download a copy or free some browser storage before leaving.</p>
         <button type="button" className="btn" disabled={saveStatus === "pending"} onClick={() => void persist(session)}>Retry saving report</button>
       </div>}
       <FullReport session={session} report={session.report} onPracticeAgain={() => {
+        if (session.defence) { router.push("/practice?mode=defence"); return; }
         if (session.config.placement) { router.push("/practice"); return; }
         writeSetupDraft(practiceDraft(session));
         router.push("/setup");

@@ -14,6 +14,7 @@ import { errorMessage } from "@/components/Notice";
 import { nextTurn } from "@/lib/api-client";
 import { difficultyOf, estimatedMinutes } from "@/lib/catalog";
 import { closingSuggestions, QUESTION_LIMIT } from "@/lib/conversation";
+import { defenceReply } from "@/lib/defence";
 import { RoundTimer } from "@/components/RoundOptions";
 import { LabEditor } from "@/components/LabEditor";
 import { taskForQuestion } from "@/lib/lab";
@@ -24,7 +25,7 @@ import { buildTurnRequest, currentQuestion, currentTurn, initialState, reduce } 
 import type { Phase } from "@/lib/session";
 import { clearPrimed, enableVoiceAudio, prepareVoice, primeGreeting, skipVoiceDownload, watchVoice } from "@/lib/india-voice";
 import { speak, splitSentences } from "@/lib/speech";
-import { readSettings, saveSession, writeSettings } from "@/lib/storage";
+import { readSettings, SessionConflict, sessionWriter, writeSettings } from "@/lib/storage";
 import { deviceModeOf, LIMITS } from "@/lib/types";
 import type { PracticeActivity, Session } from "@/lib/types";
 
@@ -60,6 +61,8 @@ export function Room({ session }: { session: Session }) {
   const replayHandle = useRef<ReturnType<typeof speak> | null>(null);
   const closing = useRef<ReturnType<typeof speak> | null>(null);
   const autoTurn = useRef<string | undefined>(undefined);
+  const [persist] = useState(() => sessionWriter(session));
+  const [conflict, setConflict] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [saveAttempt, setSaveAttempt] = useState(0);
   const [typingRequested, setTyping] = useState(() => Boolean(state.draft));
@@ -67,7 +70,7 @@ export function Room({ session }: { session: Session }) {
   const [restoredTurn] = useState(() => state.draft || state.draftCode ? session.answerDraft?.turnId : undefined);
   const [seconds, setSeconds] = useState(0);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [full, setFull] = useState(() => Boolean(session.conversation) || (!session.turns.length && !session.config.placement && session.config.questionCount >= 10));
+  const [full, setFull] = useState(() => Boolean(session.conversation) || (!session.turns.length && !session.config.placement && !session.defence && session.config.questionCount >= 10));
   const [showSubtitles, setShowSubtitles] = useState(settings.showSubtitles);
   const [subtitle, setSubtitle] = useState({ spoken: "", sentence: "" });
   const [replaying, setReplaying] = useState(false);
@@ -138,7 +141,8 @@ export function Room({ session }: { session: Session }) {
 
   useEffect(() => {
     let live = true;
-    saveSession(state.session).then(async () => {
+    if (state.session === session && phase !== "finished") return;
+    persist(state.session).then(async () => {
       if (!live) return;
       if (phase === "finished" && settings.speakQuestions && spoken) {
         closing.current = speak(spoken, { voiceURI: settings.voiceURI, rate: settings.speechRate });
@@ -148,9 +152,9 @@ export function Room({ session }: { session: Session }) {
       }
       setSaveFailed(false);
       if (phase === "finished") router.replace(`/report/${encodeURIComponent(state.session.id)}`);
-    }, () => { if (live) setSaveFailed(true); });
+    }, (err) => { if (live) { if (err instanceof SessionConflict) setConflict(true); else setSaveFailed(true); } });
     return () => { live = false; closing.current?.cancel(); };
-  }, [state.session, phase, router, saveAttempt, settings, spoken]);
+  }, [state.session, phase, router, saveAttempt, settings, spoken, persist, session]);
 
   useEffect(() => {
     if (!activityActive) return;
@@ -209,7 +213,7 @@ export function Room({ session }: { session: Session }) {
     if (phase !== "thinking" || error) return;
     let live = true;
     const request = buildTurnRequest(stateRef.current);
-    const reply = request.config.selfReview ? Promise.resolve(guidedReply(request)) : nextTurn(request);
+    const reply = request.config.selfReview ? Promise.resolve(session.defence ? defenceReply(request) : guidedReply(request)) : nextTurn(request);
     reply.then(
       (reply) => live && dispatch({ type: "reply", reply }),
       (problem) => live && dispatch({ type: "fail", message: errorMessage(problem) }),
@@ -217,7 +221,7 @@ export function Room({ session }: { session: Session }) {
     return () => {
       live = false;
     };
-  }, [phase, error]);
+  }, [phase, error, session.defence]);
 
   useEffect(() => {
     if (phase === "finished") stopMedia();
@@ -303,7 +307,7 @@ export function Room({ session }: { session: Session }) {
         </div>
         <div className="room__progress">
           {state.session.deadline && phase !== "finished" && <RoundTimer until={state.session.deadline} onExpire={() => dispatch({type:"timeout"})} />}
-          <span>{inLobby && !isResume && session.config.placement ? (session.timeLimitMinutes ? session.timeLimitMinutes + " min" : "Untimed") + " · " + session.config.difficulty :
+          <span>{inLobby && !isResume && session.config.placement ? (session.timeLimitMinutes ? session.timeLimitMinutes + (session.strict ? " min · Strict" : " min") : "Untimed") + " · " + session.config.difficulty :
             inLobby && !isResume ? `About ${minutes} min` : introducing ? "Introduction" : candidate ? "Your questions" :
             `Question ${state.questionIndex + 1} of ${state.session.plan.questions.length}`}</span>
           <ol className="steps" aria-hidden="true">
@@ -314,7 +318,7 @@ export function Room({ session }: { session: Session }) {
         </div>
         {phase === "finished" ? null : confirmEnd ? (
           <div className="btn-row room__confirm">
-            <span>{recording || phase === "reviewing" || state.draft || state.draftCode || transcribing ? "Discard this unsent answer and end?" : "End and get your report?"}</span>
+            <span>{state.session.deadline ? "Submit your draft and finish? Blank answers will score zero." : recording || phase === "reviewing" || state.draft || state.draftCode || transcribing ? "Discard this unsent answer and end?" : "End and get your report?"}</span>
             <button type="button" className="btn btn--danger" disabled={savingRecording} onClick={() => { voice.discardTake(); dispatch({ type: "end" }); }}>End interview</button>
             <button type="button" className="btn" onClick={() => setConfirmEnd(false)}>Keep going</button>
           </div>
@@ -356,7 +360,7 @@ export function Room({ session }: { session: Session }) {
                     <button type="button" className="btn" onClick={() => void prepareVoice(true)}>Retry voice</button>
                   </div>}
               </div>}
-              {inLobby && !isResume && !session.config.placement && <label className="host__mode">
+              {inLobby && !isResume && !session.config.placement && !session.defence && <label className="host__mode">
                 <input type="checkbox" checked={full} onChange={(event) => setFull(event.target.checked)} />
                 <span><strong>Full interview</strong>
                   <small>Start with a one-minute introduction and finish with your questions. Both are unscored.</small>
@@ -385,18 +389,18 @@ export function Room({ session }: { session: Session }) {
             </div>
             {hasTools && turn && !extra && (
               <div className="host__tools">
-                <AskMaya key={turn.id} session={state.session} code={isCode} disabled={replaying} onOpen={() => { autoTurn.current = undefined; }} onAsk={(ask, answer) => {
+                {!session.strict && <AskMaya key={turn.id} session={state.session} code={isCode} disabled={replaying} onOpen={() => { autoTurn.current = undefined; }} onAsk={(ask, answer) => {
                   dispatch({ type: "clarify", ask, answer });
                   if (settings.speakQuestions) playInterviewer(answer, true);
-                }} />
+                }} />}
                 <button type="button" className="btn" onClick={() => playInterviewer(turn.prompt)} disabled={replaying}><Icon name="replay" />Replay question</button>
                 {question && turn.kind === "main" && <Bookmark key={question.id} id={reviewId(session.id, question.id)} />}
                 {full ? <details className="room__helpers" key={turn.id + "-tools"}>
                   <summary>Practice tools</summary>
-                  {!state.hintShown && <button type="button" className="btn" onClick={() => dispatch({ type: "show_hint" })}>Show hint (costs 5 points)</button>}
+                  {!session.strict && !state.hintShown && <button type="button" className="btn" onClick={() => dispatch({ type: "show_hint" })}>Show hint (costs 5 points)</button>}
                   <button type="button" className="btn" onClick={skip}>Skip</button>
                 </details> : <>
-                  {!state.hintShown && <button type="button" className="btn" title="Costs 5 points" aria-label="Show hint (costs 5 points)" onClick={() => dispatch({ type: "show_hint" })}><Icon name="hint" />Hint <span>−5</span></button>}
+                  {!session.strict && !state.hintShown && <button type="button" className="btn" title="Costs 5 points" aria-label="Show hint (costs 5 points)" onClick={() => dispatch({ type: "show_hint" })}><Icon name="hint" />Hint <span>−5</span></button>}
                   <button type="button" className="btn" onClick={skip}><Icon name="skip" />Skip</button>
                 </>}
               </div>
@@ -432,7 +436,11 @@ export function Room({ session }: { session: Session }) {
               )}
             </div>
           )}
-          {saveFailed && <div className="notice" role="alert">
+          {conflict && <div className="notice" role="alert">
+            This interview changed or was deleted in another tab. Edits here are no longer saved. Copy your answer before reloading.
+            <button type="button" className="btn" onClick={() => window.location.reload()}>Reload interview</button>
+          </div>}
+          {saveFailed && !conflict && <div className="notice" role="alert">
             <p>Changes could not be saved. Keep this tab open and free some browser storage.</p>
             <button type="button" className="btn" onClick={() => { setSaveFailed(false); setSaveAttempt((n) => n + 1); }}>Retry saving interview</button>
           </div>}
@@ -449,7 +457,7 @@ export function Room({ session }: { session: Session }) {
             The recording could not be saved. Download a copy, free some browser storage, or send just your transcript.
           </div>}
           {lab && (phase === "answering" || phase === "reviewing") && (
-            <LabEditor key={lab.id} inRoom task={lab} source={state.draftCode}
+            <LabEditor key={lab.id} exam={session.strict} inRoom task={lab} source={state.draftCode}
               disabled={savingRecording || transcribing} onChange={(code) => dispatch({ type: "edit_code", code })} />
           )}
           {isCode && !lab && (phase === "answering" || phase === "reviewing") && (

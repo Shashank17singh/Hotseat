@@ -7,8 +7,8 @@ import { LIMITS } from "@/lib/types";
 
 type Result = { actual: Cell[][] | string; columns?: string[]; passed: boolean };
 
-export function LabEditor({ task, source, onChange, inRoom = false, disabled = false }: {
-  task: Task; source: string; onChange: (code: string) => void; inRoom?: boolean; disabled?: boolean;
+export function LabEditor({ task, source, onChange, exam = false, inRoom = false, disabled = false }: {
+  task: Task; source: string; onChange: (code: string) => void; inRoom?: boolean; exam?: boolean; disabled?: boolean;
 }) {
   const [results, setResults] = useState<Result[]>([]);
   const [running, setRunning] = useState(false);
@@ -97,12 +97,12 @@ export function LabEditor({ task, source, onChange, inRoom = false, disabled = f
       <input type="checkbox" checked={consent} disabled={running || disabled} onChange={e => setConsent(e.target.checked)} />
       <span>Allow this browser to send my code and test cases to Wandbox when I run it. Leave out secrets and personal details.</span>
     </label>}
-    <div className="btn-row">
+    {exam ? <p className="field__help">Strict round · Your code will run after submission.</p> : <div className="btn-row">
       {running ? <button type="button" className="btn" onClick={() => stop(remote ? "Stopped waiting. The submitted run may still finish." : "Run stopped.")}>Stop run</button> :
         <button type="button" className="btn btn--primary" onClick={run} disabled={!source.trim() || disabled || (remote && !consent)}>{remote ? "Run on Wandbox" : sql ? "Run query" : "Run tests"}</button>}
       <span role="status" className="field__help">{running ? (remote ? "Running on Wandbox…" : "Running locally…") : results.length ?
         results.filter((r) => r.passed).length + " of " + results.length + " passed" : remote ? "External runner" : "Runs in this browser"}</span>
-    </div>
+    </div>}
     {error && <p role="alert" className="notice">{error}</p>}
     {results.length > 0 && <div className="lab-results">
       {results.map((result, index) => {

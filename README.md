@@ -2,7 +2,7 @@
 
 Practise a job interview with spoken questions and typed or recorded answers. Choose an AI interviewer or use guided practice without an API key.
 
-[Open Hotseat](https://hotseat-black-chi.vercel.app/) · [Placement practice](https://hotseat-black-chi.vercel.app/practice) · [Review answers](https://hotseat-black-chi.vercel.app/practice?mode=review) · [Sign in](https://hotseat-black-chi.vercel.app/settings#account)
+[Open Hotseat](https://hotseat-black-chi.vercel.app/) · [Placement practice](https://hotseat-black-chi.vercel.app/practice) · [Résumé defence](https://hotseat-black-chi.vercel.app/practice?mode=defence) · [Review answers](https://hotseat-black-chi.vercel.app/practice?mode=review) · [Sign in](https://hotseat-black-chi.vercel.app/settings#account)
 
 ```
 Interviewer: "You led the move from cron jobs to a queue. What failed first?"
@@ -26,7 +26,11 @@ Start as a guest or create a Hotseat account with a username and password. Full 
 
 Choose general software practice or a company track for [HCLTech](https://hotseat-black-chi.vercel.app/practice?company=hcltech), [TCS](https://hotseat-black-chi.vercel.app/practice?company=tcs), [Infosys](https://hotseat-black-chi.vercel.app/practice?company=infosys), [Wipro](https://hotseat-black-chi.vercel.app/practice?company=wipro) or [Accenture](https://hotseat-black-chi.vercel.app/practice?company=accenture). Each company track has 12 original scenarios in three sets. Choose a set or let Hotseat rotate the two coding exercises and four company scenarios in each 15-question round. No employer supplies or endorses the questions.
 
-Bookmark a question during an interview or from the report. **Practice lab → Review** lists skipped answers and original scores below 70. Filter by bookmarks, retries, questions due today or all assessed questions and search by skill, role or company. Retry a question with the original hints and criteria. The browser saves the last five attempts and preserves the original score. **Get AI feedback** sends just the question, skill, criteria and new answer to your chosen provider. This uses the configured AI quota. Save the critique and example alongside your self-rating or use the checklist alone.
+In [Résumé defence](https://hotseat-black-chi.vercel.app/practice?mode=defence), paste 1–20 claims, one per line. Hotseat builds questions locally using the wording of your claims. A measured result prompts a question about the baseline. An answer about a team project can prompt a follow-up about your own contribution. You can also extract claims with your configured AI provider and edit them before starting. That optional import sends résumé text to the provider. Questions can include the claims you pasted, so remove private details before enabling review sync.
+
+**Strict simulation** is available in typed placement rounds, including offline. It starts with a 30-minute timer and medium difficulty. Choose another time limit or hard difficulty before starting. You get a single pass without hints, clarifications or practice runs. Hotseat grades submitted JavaScript and SQL on this device.
+
+Bookmark a question during an interview or from the report. **Practice lab → Review** lists skipped answers and original scores below 70. Filter by bookmarks, retries, questions due today or all assessed questions and search by skill, role or company. Retry a question with the original hints and criteria. The browser saves the last five attempts and preserves the original score. Unsaved retries and self-review checklists survive a refresh. Returning from a retry keeps your list filter. **Get AI feedback** sends just the question, skill, criteria and new answer to your chosen provider. This uses the configured AI quota. Save the critique and example alongside your self-rating or use the checklist alone.
 
 ![HCLTech practice round and company selector](docs/screenshots/placement.png)
 
@@ -153,7 +157,7 @@ Lessons are validated against official technical documentation (such as FastAPI,
 | **[Placement practice](https://hotseat-black-chi.vercel.app/practice)** | Fifteen questions for software roles, with JavaScript and SQL exercises, a project discussion and a final self-assessment. |
 | **[Coding playground](https://hotseat-black-chi.vercel.app/practice?mode=javascript)** | Check solutions against sample and edge cases using QuickJS in a browser worker. |
 | **[SQL playground](https://hotseat-black-chi.vercel.app/practice?mode=sql)** | Run read-only SQLite queries on sample teams and employees. Compare the rows returned by each test. |
-| **Interview readiness** | History groups comparable scores, highlights skills to practise and proposes a seven-day plan. |
+| **Interview readiness** | History groups comparable scores, highlights skills to practise and builds a 7-, 14- or 30-day plan. |
 
 ---
 
@@ -332,7 +336,11 @@ Open **Practice lab** from the home page or Setup. The placement round starts wi
 
 The JavaScript and SQL editors load their runtime for test runs and automatic scoring. A disposable worker runs JavaScript in QuickJS with a 16 MiB runtime budget and a 450 ms deadline per case. SQL runs against fresh in-memory SQLite databases using sql.js. Query results are limited to 50 rows and 12 columns. The page can also stop a run. Standalone editors save code in this browser by profile and exercise. **Reset code** clears a draft. The browser asks again before sending code to an external runner after a reload.
 
-Placement rounds and coding retries run fresh local tests on the submitted code, including when you edit after an earlier test. Each coding score is the percentage of cases passed, rounded to the nearest point. An interview hint deducts five points. The other answers use a checklist. Skipped questions score zero and contribute to the readiness recommendations. Questions you never reached when ending early are excluded.
+Placement rounds and coding retries run fresh local tests on the submitted code, including when you edit after an earlier test. Each coding score is the percentage of cases passed, rounded to the nearest point. An interview hint deducts five points. The other answers use a checklist. Skipped questions score zero and contribute to the readiness recommendations. In untimed practice, ending early excludes questions you never reached. After a timer starts, ending early submits the draft and scores all remaining blanks as skips.
+
+Practice runs show the examples. Grading adds extra inputs such as duplicate names, salary ties and repeated characters. These cases are hidden from the editor and shipped in the browser bundle. They are meant for practice and can be inspected in the client code.
+
+In [History](https://hotseat-black-chi.vercel.app/history), choose a readiness group and open its practice plan. Select 7, 14 or 30 days and mark daily exercises complete. Once you save a choice, the plan keeps its dates and focus skills on this device. **Refresh plan** asks before starting over with the latest scores. Company filters have separate plans.
 
 **Round difficulty** defaults to Adaptive. It starts at medium and uses the average of up to three complete local rounds with the same role and track. Below 50, prompts include guidance. At 80 or higher, prompts ask about additional constraints. Choose a fixed level for consistent practice. **History → Company breakdown** shows local scores and skills for one placement track. The default view includes synced summaries, which omit company names.
 
@@ -362,7 +370,13 @@ Sign in and choose **Settings → Enable review sync** on each device. Open **Pr
 
 Hotseat merges changes on reconnect, when you return to the app and after edits. **Sync reviews now** checks immediately. **Pause review sync** stops updates here and leaves existing copies intact. To remove a bookmark and its retries across synced devices, choose **Retry → Remove saved review → Confirm removal** while sync is enabled. The original report remains available. Reviews and summaries share the same encrypted storage limit. If space runs out, export your data and remove older reviews.
 
-**Settings → Download my data** creates a ZIP of the current profile's interviews, reports, courses, reviews, offline interview drafts, playground code and preferences. You can include recordings and the synced copy. The ZIP contains readable private data. Store it securely. Hotseat excludes passwords, sync codes and API credentials.
+**Settings → Download my data** creates a ZIP of the current profile's interviews, reports, courses, reviews, plans, checklists, retry drafts, offline interview drafts, playground code and preferences. You can include recordings and the synced copy. The ZIP contains readable private data. Store it securely. Hotseat excludes passwords, sync codes and API credentials.
+
+**[Settings → Restore my data](https://hotseat-black-chi.vercel.app/settings#restore)** accepts a trusted Hotseat ZIP. Preview the contents before choosing **Restore missing data**. Hotseat adds missing local items and skips existing records. An interrupted import can be retried. The file is read in the browser. The importer leaves the current account, settings, credentials and saved cloud copy alone. Existing sync choices still apply to future syncs. Check imported code before running it.
+
+Restore supports ZIPs up to 64 MB, up to 12 MB of uncompressed JSON and up to 64 MB of linked recordings. For a larger archive, export without recordings and keep the original ZIP for the media.
+
+Each interview save checks the revision in browser storage. When a newer tab saves or deletes the interview, a stale tab warns before it can replace the newer record. Copy any unsaved text before closing that tab. If two playground tabs edit the same exercise, choose which version to keep.
 
 To delete a signed-in account permanently, select **Delete all my data**, enter your username and choose **Delete everything**. This removes the account, synced copy and current local profile. Other devices retain their own local records. Use **Delete on this device only** on those devices to clear them.
 

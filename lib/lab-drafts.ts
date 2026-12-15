@@ -11,10 +11,11 @@ export function playgroundDrafts(): Record<string,string> {
   } catch { return {}; }
 }
 
-export function saveSolution(id: string, source: string, starter: string) {
+export function saveSolution(id: string, source: string, starter: string, expected?: string) {
   try {
     if (!sameSpace()) return false;
     const all = playgroundDrafts();
+    if (expected !== undefined && (all[id] ?? starter) !== expected && (all[id] ?? starter) !== source) return "conflict" as const;
     if (source === starter) delete all[id];
     else all[id] = source;
     localStorage.setItem(key, JSON.stringify(all));

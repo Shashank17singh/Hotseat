@@ -1,12 +1,15 @@
 "use client";
 
+import { checklistKey, readAnswerDraft, writeAnswerDraft } from "@/lib/answer-drafts";
 import { taskForQuestion } from "@/lib/lab";
 import { useState } from "react";
 import type { SelfRatings } from "@/lib/practice";
 import type { Session } from "@/lib/types";
 
 export function SelfReview({ session, onFinish }: { session: Session; onFinish: (ratings: SelfRatings) => void }) {
-  const [ratings, setRatings] = useState<SelfRatings>({});
+  const key = checklistKey(session.id);
+  const [ratings, setRatings] = useState<SelfRatings>(() => readAnswerDraft(key,{}));
+  const [stored, setStored] = useState(true);
   const answered = session.plan.questions.filter((q) =>
     session.turns.some((t) => t.questionId === q.id && !t.skipped && (t.answer || t.code)),
   );
@@ -14,17 +17,18 @@ export function SelfReview({ session, onFinish }: { session: Session; onFinish: 
   const pending = answered.filter((question) => !tested(question.id) && !ratings[question.id]?.length).length;
 
   function toggle(id: string, point: number) {
-    setRatings((current) => {
-      const selected = current[id] ?? [];
-      const next = selected.includes(point) ? selected.filter((i) => i !== point) :
-        point === -1 ? [-1] : [...selected.filter((i) => i !== -1), point];
-      return { ...current, [id]: next };
-    });
+    const selected = ratings[id] ?? [];
+    const next = selected.includes(point) ? selected.filter((i) => i !== point) :
+      point === -1 ? [-1] : [...selected.filter((i) => i !== -1), point];
+    const updated = {...ratings,[id]:next};
+    setRatings(updated);
+    setStored(writeAnswerDraft(key,updated));
   }
 
   return (
     <form onSubmit={(event) => { event.preventDefault(); if (!pending) onFinish(ratings); }}>
       <h1>Review your answers</h1>
+      {!stored && <p role="alert">Could not save this checklist. Keep the tab open.</p>}
       <p className="page__sub">Check only points you can find in your answer. Each counts equally. Skipped questions score zero.</p>
       {session.timedOut && <p role="status">Time is up. Your last draft was submitted and unanswered questions count as skips.</p>}
       {answered.map((question) => (
@@ -37,7 +41,7 @@ export function SelfReview({ session, onFinish }: { session: Session; onFinish: 
               {item.code && <pre className="code">{item.code}</pre>}
             </div>
           ))}
-          {tested(question.id) ? <p className="section__note">Hotseat will run your submitted code locally and score the percentage of tests passed.</p> : <fieldset className="self-check">
+          {tested(question.id) ? <p className="section__note">Hotseat will run your code locally with extra cases beyond the examples. Your score is the percentage of tests passed.</p> : <fieldset className="self-check">
             <legend>What did you cover?</legend>
             {[...question.signals, "None of these"].map((signal, i) => {
               const point = i === question.signals.length ? -1 : i;

@@ -654,7 +654,7 @@ export function guidedReport(session: Session, ratings: SelfRatings, grades: Gra
     if (grade) {
       const count = grade.passed + " of " + grade.total + " tests passed.";
       return {id, score:percent(grade), whatWorked:count,
-        whatToImprove:grade.error || (grade.passed < grade.total ? "Run the failing cases again and compare your output." : "Explain your solution and its complexity."),
+        whatToImprove:grade.error || (grade.passed < grade.total ? "Check edge cases beyond the examples. Try duplicates, ties and empty inputs." : "Explain your solution and its complexity."),
         betterAnswer:""};
     }
     const selected = ratings[id] ?? [];
@@ -667,11 +667,11 @@ export function guidedReport(session: Session, ratings: SelfRatings, grades: Gra
     };
   });
   const report = buildReport({
-    summary: session.config.placement ? "Code scores use the percentage of local tests passed. Other answers use your checklist. Hints cost five points. Skips score zero." : "Each checked point contributes an equal share of your self-rating. A hint costs five points per question. Skipped questions count as zero.",
+    summary: session.strict ? "Your code score includes extra test cases. Other answers use your checklist. Blank answers score zero." : session.config.placement ? "Code scores use the percentage of local tests passed. Other answers use your checklist. Hints cost five points. Skips score zero." : "Each checked point contributes an equal share of your self-rating. A hint costs five points per question. Skipped questions count as zero.",
     strengths: [], improvements: [], competencies: [], questions, nextSteps: [],
   }, session.plan.questions, session.turns);
   const nextSteps = report.questions.flatMap(({ id, assessed, score }, index) => {
-    if (session.config.placement && assessed && score < 100) {
+    if ((session.config.placement || session.defence) && assessed && score < 100) {
       return [{ score, drill: session.plan.questions[index].hint }];
     }
     const exercise = exercises[Number(id.slice(1)) - 1];

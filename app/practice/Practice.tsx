@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { LabEditor } from "@/components/LabEditor";
 import { remoteTasks } from "@/lib/remote-lab";
 import { tasks } from "@/lib/lab";
+import { Defence } from "./Defence";
 import { ReviewQueue } from "./ReviewQueue";
 import { tracks, type Track } from "@/lib/rounds";
 import { DeviceCheck, SpeakerTest } from "../setup/DeviceCheck";
@@ -27,6 +28,7 @@ function Placement({ initial }: { initial: Track }) {
   const [track, setTrack] = useState(initial);
   const [setNumber, chooseSet] = useState("auto");
   const [level,setLevel] = useState<Level>("adaptive");
+  const [strict,setStrict] = useState(false);
   const [minutes,setMinutes] = useState(0);
   const [checking, setChecking] = useState(false);
   const [name, focus] = tracks[track];
@@ -51,21 +53,21 @@ function Placement({ initial }: { initial: Track }) {
       const plan = placementPlan(project, setNumber === "auto" ? previous.length : Number(setNumber), track, difficulty);
       const id = crypto.randomUUID();
       const now = Date.now();
-      await saveSession({ id, config, plan, timeLimitMinutes: device === "typed" ? minutes : 0, createdAt: now, updatedAt: now, turns: [], deviceMode: device, status: "in_progress" });
+      await saveSession({ id, config, plan, strict:strict && device === "typed", timeLimitMinutes: device === "typed" ? minutes : 0, createdAt: now, updatedAt: now, turns: [], deviceMode: device, status: "in_progress" });
       router.push("/interview?id=" + id);
     } catch { setFailed(true); setBusy(false); }
   }
 
   return <div className="lab-grid">
     <section aria-labelledby="round-title">
-      <div className="lab-eyebrow">15 questions · Fresher · Medium</div>
+      <div className="lab-eyebrow">15 questions · Fresher · {level}</div>
       <h2 id="round-title">{track === "general" ? "Software placement round" : name + " practice round"}</h2>
       <ol className="lab-plan">{schedule.map(([number, title, note]) =>
         <li key={number}><span>{number}</span><div><strong>{title}</strong><p>{number === "06–12" && track !== "general" ? focus + ", plus core software concepts." : note}</p></div></li>)}</ol>
     </section>
     <form className="lab-panel" onSubmit={(e) => { e.preventDefault(); void start(); }}>
       <h2>Set up your round</h2>
-      <p className="section__note">No API key needed. Local tests score your submitted code. Use a checklist to review other answers.</p>
+      <p className="section__note">No API key needed. Local tests score submitted code using sample and hidden cases. Use a checklist to review other answers.</p>
       <div className="field">
         <label className="field__label" htmlFor="track">Company practice</label>
         <select id="track" className="input" value={track} onChange={(e) => setTrack(e.target.value as Track)}>
@@ -85,10 +87,10 @@ function Placement({ initial }: { initial: Track }) {
       <label className="field"><span className="field__label">Project from your résumé (optional)</span>
         <input className="input" value={project} maxLength={80} placeholder="Project name" onChange={(e) => setProject(e.target.value)} /></label>
       <label className="field"><span className="field__label">Answer mode</span>
-        <select className="input" value={device} onChange={(e) => setDevice(e.target.value as DeviceMode)}>
+        <select className="input" value={device} onChange={(e) => {setStrict(false);setDevice(e.target.value as DeviceMode);}}>
           <option value="typed">Type answers</option><option value="microphone">Microphone</option><option value="camera">Camera and microphone</option>
         </select></label>
-      <RoundOptions level={level} setLevel={setLevel} minutes={minutes} setMinutes={setMinutes} typed={device === "typed"} />
+      <RoundOptions strict={strict} setStrict={setStrict} level={level} setLevel={setLevel} minutes={minutes} setMinutes={setMinutes} typed={device === "typed"} />
       <details className="preflight" onToggle={(e) => setChecking(e.currentTarget.open)}>
         <summary>Check {device === "typed" ? "speaker" : device === "camera" ? "mic, camera and speaker" : "mic and speaker"}</summary>
         {checking && (device === "typed" ? <SpeakerTest /> : <DeviceCheck key={device} audioOnly={device === "microphone"} />)}
@@ -100,7 +102,7 @@ function Placement({ initial }: { initial: Track }) {
   </div>;
 }
 
-const modes = [["placement", "Placement"], ["javascript", "JavaScript"], ["python", "Python"], ["java", "Java"], ["cpp", "C++"], ["sql", "SQL"], ["review", "Review"]];
+const modes = [["placement", "Placement"], ["defence", "Résumé defence"], ["javascript", "JavaScript"], ["python", "Python"], ["java", "Java"], ["cpp", "C++"], ["sql", "SQL"], ["review", "Review"]];
 
 export function Practice() {
   const params = useSearchParams();
@@ -108,7 +110,7 @@ export function Practice() {
   const company = params.get("company")?.toLowerCase() || "";
   const initial = Object.hasOwn(tracks, company) ? company as Track : "general";
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [saved, setSaved] = useState(true);
+  const [saves, setSaves] = useState<Record<string,boolean | "conflict">>({});
   useEffect(() => {
     let live = true;
     queueMicrotask(() => { if (live) setDrafts(prior => ({...playgroundDrafts(), ...prior})); });
@@ -117,11 +119,19 @@ export function Practice() {
   const [selected, setSelected] = useState<Record<string, string>>({});
   const available = [...tasks, ...remoteTasks].filter((t) => t.language === mode);
   const task = available.find((t) => t.id === selected[mode]) ?? available[0];
+  const saved = task && (saves[task.id] ?? true);
+  function write(code: string, force = false) {
+    const expected = drafts[task.id] ?? task.starter;
+    const status = saved === "conflict" && !force ? saved : saveSolution(task.id,code,task.starter,force ? undefined : expected);
+    setDrafts({...drafts,[task.id]:code});
+    setSaves({...saves,[task.id]:status});
+  }
   return <>
     <nav aria-label="Practice modes" className="lab-tabs">
       {modes.map(([id, label]) => <Link key={id} href={"/practice?mode=" + id} scroll={false} aria-current={mode === id ? "page" : undefined}>{label}</Link>)}
     </nav>
     {mode === "placement" && <Placement key={initial} initial={initial} />}
+    {mode === "defence" && <Defence />}
     {mode === "review" && <ReviewQueue /> }
     {task && <div className="lab-grid">
       <section aria-labelledby="task-title">
@@ -140,13 +150,19 @@ export function Practice() {
       </section>
       <section className="lab-panel" aria-label="Playground">
         <LabEditor key={task.id} task={task} source={drafts[task.id] ?? task.starter}
-          onChange={(code) => {
-            setDrafts({ ...drafts, [task.id]: code });
-            setSaved(saveSolution(task.id,code,task.starter));
-          }} />
-        <p className="field__help" role={saved ? undefined : "alert"}>{saved
+          onChange={write} />
+        {saved === "conflict" ? <div className="notice" role="alert">
+          <p>This exercise changed in another tab. Your edit is still here. Choose which version to keep before leaving.</p>
+          <div className="btn-row">
+            <button className="btn" onClick={() => {
+              setDrafts({...drafts,[task.id]:playgroundDrafts()[task.id] ?? task.starter});
+              setSaves({...saves,[task.id]:true});
+            }}>Load saved code</button>
+            <button className="btn" onClick={() => write(drafts[task.id],true)}>Replace saved code</button>
+          </div>
+        </div> : <p className="field__help" role={saved ? undefined : "alert"}>{saved
           ? "Drafts save in this browser. Reset code clears this exercise’s draft."
-          : "Draft could not be saved. Copy your code before leaving."}</p>
+          : "Draft could not be saved. Copy your code before leaving."}</p>}
       </section>
     </div>}
   </>;

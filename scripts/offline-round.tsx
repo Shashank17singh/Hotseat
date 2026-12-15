@@ -26,6 +26,7 @@ function showRound(open: boolean) {
 function Round() {
   const [track, setTrack] = useState<Track>("general");
   const [level,setLevel] = useState<Level>("adaptive");
+  const [strict,setStrict] = useState(false);
   const [minutes,setMinutes] = useState(0);
   const [other,setOther] = useState<Draft[]>([]);
   const [conflict,setConflict] = useState(false);
@@ -106,7 +107,7 @@ function Round() {
         const session: Session = { id:crypto.randomUUID(), createdAt:now, updatedAt:now, status:"in_progress",
           config:{placement:true, company, type:"mixed", role:"Software Engineer", seniority:"student",
             persona:"neutral", questionCount:15, difficulty, selfReview:true},
-          timeLimitMinutes:minutes, deadline:minutes ? now + minutes*60000 : undefined,
+          strict,timeLimitMinutes:minutes, deadline:minutes ? now + minutes*60000 : undefined,
           deviceMode:"typed", turns:[], plan };
         update({session, index:0, answers:plan.questions.map(() => ""), hints:[], ratings:{}, stage:"answer"});
       }
@@ -196,7 +197,7 @@ function Round() {
       <label>Practice track<select value={track} onChange={e => setTrack(e.target.value as Track)}>
         {Object.entries(tracks).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
-      <RoundOptions level={level} setLevel={setLevel} minutes={minutes} setMinutes={setMinutes} typed />
+      <RoundOptions strict={strict} setStrict={setStrict} level={level} setLevel={setLevel} minutes={minutes} setMinutes={setMinutes} typed />
       <label>Project (optional)<input type="text" value={project} maxLength={80} onChange={e => setProject(e.target.value)} /></label>
     </>}
     <div className="btn-row"><button className="primary" disabled={busy} onClick={event => void start(Math.round(performance.timeOrigin + event.timeStamp))}>
@@ -258,15 +259,15 @@ function Round() {
           }}/>{signal}</label>)}
       </fieldset> : null)}
       <p>{answers.filter(a => !a.trim()).length} skipped. Unchecked criteria receive no points.</p>
-      <div className="btn-row">{!session.timedOut && <button disabled={busy} onClick={() => move(0)}>Edit answers</button>}
+      <div className="btn-row">{!session.strict && !session.timedOut && <button disabled={busy} onClick={() => move(0)}>Edit answers</button>}
         <button className="primary" disabled={busy} onClick={event => void finish(draft, Math.round(performance.timeOrigin + event.timeStamp))}>{busy ? "Checking answers…" : "Save offline report"}</button></div>
     </> : <>
-      {task ? <LabEditor key={task.id} task={task} source={answer} onChange={edit}/> :
+      {task ? <LabEditor key={task.id} exam={session.strict} task={task} source={answer} onChange={edit}/> :
         <label>Your answer<textarea rows={7} maxLength={6000} value={answer} onChange={e => edit(e.target.value)} /></label>}
-      {hints[index] ? <p>{q.hint}</p> : <button onClick={() => {
+      {session.strict ? null : hints[index] ? <p>{q.hint}</p> : <button onClick={() => {
         const used = hints.slice(); used[index] = true; update({...draft,hints:used});
       }}>Show hint (−5 points)</button>}
-      <nav><button disabled={!index} onClick={() => move(index-1)}>Back</button>
+      <nav>{!session.strict && <button disabled={!index} onClick={() => move(index-1)}>Back</button>}
         <button className="primary" onClick={() => move(index+1)}>
           {index === questions.length-1 ? "Review answers" : answer.trim() ? "Next answer" : "Skip"}</button></nav>
     </>}
