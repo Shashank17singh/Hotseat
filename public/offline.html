@@ -5,7 +5,8 @@
 <link rel="stylesheet" href="/offline.css"><script defer src="/offline.js"></script>
 </head><body><main>
 <header><strong>Hotseat</strong><span>Offline practice</span></header>
-<h1>Quick interview</h1>
+<h1 id="heading">Quick interview</h1>
+<div id="quick">
 <p>Say your answer out loud, then check the key points. Your microphone stays off.</p>
 <article aria-live="polite">
 <div id="topic"></div><progress id="position" aria-label="Question progress" max="12" value="1"></progress>
@@ -13,5 +14,7 @@
 <details id="hint"><summary>Check my answer</summary><p id="answer"></p></details>
 </article>
 <nav aria-label="Question cards"><button id="back">Previous</button><button id="next">Next question</button></nav>
+</div><div id="round"></div>
+<script defer src="/lab/v1/offline.js"></script>
 <p><a href="/practice">Return to online practice</a></p>
 </main></body></html>

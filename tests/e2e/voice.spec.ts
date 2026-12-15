@@ -10,7 +10,7 @@ async function openLobby(page: Page) {
 }
 
 test("Maya downloads before the interview, plays real audio without device voices and reuses the cache", async ({ page }) => {
-  test.setTimeout(160_000);
+  test.setTimeout(210_000);
   await page.addInitScript(() => {
     Object.defineProperty(window, "speechSynthesis", { value: undefined });
     const original = AudioBufferSourceNode.prototype.start;
@@ -40,6 +40,15 @@ test("Maya downloads before the interview, plays real audio without device voice
   await page.reload();
   await expect(ready).toBeVisible({ timeout: 65_000 });
   expect(files).toHaveLength(7);
+  await page.context().setOffline(true);
+  await page.goto("/offline.html");
+  await page.getByRole("button",{name:"Start offline interview"}).click();
+  const previous = await page.evaluate(() => Number(sessionStorage.getItem("audible")));
+  await page.getByRole("button",{name:"Read aloud"}).click();
+  await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem("audible"))),{timeout:60000})
+    .toBeGreaterThan(previous);
+  await page.getByRole("button",{name:"Pause and save"}).click();
+  await page.context().setOffline(false);
   await page.goto("/settings");
   await page.getByRole("button", { name: "Delete all my data" }).click();
   await page.getByRole("button", { name: "Delete everything" }).click();

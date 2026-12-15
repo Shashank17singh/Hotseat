@@ -502,3 +502,7 @@ html:has(.summary-bar) { scroll-padding-bottom: 8rem; }
 .lab-consent input { flex: none; margin-top: 3px; width: 18px; height: 18px; accent-color: var(--color-accent); }
 .lab-editor .notice { white-space: pre-wrap; overflow-wrap: anywhere; }
 #account > details { margin-top: var(--space-lg); }
+.archive label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.archive input { width: 18px; height: 18px; accent-color: var(--color-accent); }
+.archive .btn { margin-top: 12px; }
+.sync-warning { max-width: 960px; margin: 10px auto; }

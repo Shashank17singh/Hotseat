@@ -86,7 +86,7 @@ export function Room({ session }: { session: Session }) {
   }, [settings.speakQuestions, settings.speechRate, session]);
 
   useEffect(() => {
-    if (!settings.speakQuestions || voiceProgress !== 100 || !session.config.placement) return;
+    if (!settings.speakQuestions || voiceProgress !== 100) return;
     const index = state.phase === "ready" ? state.questionIndex : state.questionIndex + 1;
     if (state.phase !== "ready" && state.phase !== "answering") return;
     const prompt = session.plan.questions[index]?.question;

@@ -1,6 +1,7 @@
 "use client";
 
-import { recentSummaries, summariesSchema, type Summary } from "./summaries";
+import { packProgress, unpackProgress, type ReviewRows } from "./review-data";
+import { recentSummaries, type Summary } from "./summaries";
 
 import { account, DEVICE, sameSpace, type Account } from "./identity";
 const ISSUE = "hotseat.sync.issue";
@@ -54,14 +55,14 @@ async function credentials(code: string) {
   return { key, proof };
 }
 
-async function seal(key: CryptoKey, rows: Summary[]) {
+async function seal(key: CryptoKey, rows: Summary[], reviews: ReviewRows = []) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = recentSummaries(rows);
   // Fit the newest entries within the free storage budget, including Unicode.
-  let bytes = encoder.encode(JSON.stringify(summariesSchema.parse(data)));
+  let bytes = await packProgress(data, reviews);
   while (bytes.length > 98000) {
     data.pop();
-    bytes = encoder.encode(JSON.stringify(data));
+    bytes = await packProgress(data, reviews);
   }
   const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, bytes));
   const packet = new Uint8Array(iv.length + encrypted.length);
@@ -103,8 +104,8 @@ async function read(code: string) {
   try {
     const packet = decode(ciphertext);
     const bytes = await crypto.subtle.decrypt({ name: "AES-GCM", iv: packet.slice(0, 12) }, key, packet.slice(12));
-    const rows = summariesSchema.parse(JSON.parse(new TextDecoder().decode(bytes)));
-    return { rows, version, key, proof };
+    const { rows, reviews } = await unpackProgress(bytes);
+    return { rows, reviews, version, key, proof };
   } catch {
     throw Error("Could not verify this copy. No data was replaced.");
   }
@@ -152,8 +153,8 @@ export function updateProgress(updates: Summary[], removals: string[] = []) {
   return ordered(async () => {
     for (let attempt = 0; attempt < 3; attempt++) {
       if (currentCode() !== code) return;
-      const { key, proof, rows, version } = await read(code);
-      const ciphertext = await seal(key, [...rows.filter((row) => !removals.includes(row.id)), ...updates]);
+      const { key, proof, rows, reviews, version } = await read(code);
+      const ciphertext = await seal(key, [...rows.filter((row) => !removals.includes(row.id)), ...updates], reviews);
       if (currentCode() !== code) return;
       try {
         await send(proof, "replace", { version, ciphertext });
@@ -328,11 +329,48 @@ export async function resetPassword(raw: string, recoveryCode: string, password:
   const auth = await accountKeys(username, password);
   const { box } = await recoveryRequest("open", { username, token });
   const previous = await unpackProfile(box, recovery);
-  const { rows, version } = await read(previous.code);
+  const { rows, reviews, version } = await read(previous.code);
   const user = { ...previous, code: newCode() };
   const next = await credentials(user.code);
-  const copy = await seal(next.key, rows);
+  const copy = await seal(next.key, rows, reviews);
   const vault = await packProfile(user, auth);
   if (currentCode() || !sameSpace()) throw Error("Account changed. Reload Settings.");
   await recoveryRequest("reset", { username, token, proof: auth.proof, owner: next.proof, copy, version, vault });
+}
+
+// Only opted-in devices import reviews. Use the summary version to prevent lost
+// updates when another device edits a bookmark or saves a course concurrently.
+export function exchangeReviews(merge: (remote: ReviewRows) => ReviewRows, enabled: () => boolean) {
+  const code = currentCode();
+  if (!code || !account()) throw Error("Sign in to sync reviews.");
+  return ordered(async () => {
+    for (let attempt = 0; ; attempt++) {
+      if (currentCode() !== code || !enabled()) throw Error("Review sync paused.");
+      const { proof, key, rows, reviews, version } = await read(code);
+      const combined = merge(reviews);
+      if (JSON.stringify(reviews) === JSON.stringify(combined)) return combined;
+      const ciphertext = await seal(key, rows, combined);
+      // Leave room for new interview summaries even if a user writes long retries.
+      if (ciphertext.length > 108000 && combined.length >= reviews.length &&
+          JSON.stringify(combined).length > JSON.stringify(reviews).length) {
+        throw Error("Review sync is full. Export your data and remove older reviews to continue.");
+      }
+      if (currentCode() !== code || !enabled()) throw Error("Review sync paused.");
+      try {
+        await send(proof, "replace", { ciphertext, version });
+        return combined;
+      } catch (error) {
+        if (!(error instanceof Conflict) || attempt >= 2) throw error;
+      }
+    }
+  });
+}
+
+export async function cloudExport() {
+  const code = currentCode();
+  if (!code) return;
+  await queue;
+  const { rows, reviews } = await read(code);
+  if (code !== currentCode()) throw Error("Account changed. Retry the export.");
+  return { summaries: rows, reviews };
 }

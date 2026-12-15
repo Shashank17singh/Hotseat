@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { Bookmark } from "@/components/Bookmark";
 import { LabEditor } from "@/components/LabEditor";
 import { taskForQuestion } from "@/lib/lab";
 import { listSessions } from "@/lib/storage";
-import { addAttempt, getNotes, reviewItems, reviewLink, type Attempt } from "@/lib/review";
+import { addAttempt, deleteReview, getNotes, reviewItems, reviewLink, type Attempt } from "@/lib/review";
 import { reviewRetry } from "@/lib/api-client";
 import { errorMessage } from "@/components/Notice";
 import { LIMITS, type RetryFeedback } from "@/lib/types";
@@ -36,6 +36,8 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
   const [draft, setDraft] = useState(lab?.starter ?? "");
   const [checking, setChecking] = useState(false);
   const [ticks, setTicks] = useState<number[]>([]);
+  const router = useRouter();
+  const [removing, remove] = useState(false);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<RetryFeedback>();
@@ -72,7 +74,7 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
   }
   return <article className="retry-card lab-panel">
     <div className="lab-heading"><span className="lab-eyebrow">Q{number} · {q.competency}</span>
-      <Bookmark id={id} onChange={refresh} /></div>
+      <Bookmark key={String(note?.saved)} id={id} onChange={refresh} /></div>
     <h2>{q.question}</h2>
     <p className="field__help">{session.config.company || session.config.role} · {result?.assessed ? "Original " + result.score + "/100" + (session.config.selfReview ? " self-rated" : " AI") : "Unscored"}
       {last && " · Last retry " + rating(last)}</p>
@@ -103,6 +105,18 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
       {result?.whatToImprove && <p>{result.whatToImprove}</p>}
       {note?.attempts?.map((a) => <div key={a.date}><strong>{new Date(a.date).toLocaleString()} · {rating(a)}</strong><pre>{a.text}</pre>{a.feedback && <Feedback result={a.feedback} />}</div>)}
     </details>}
+    {(note?.saved || last) && !checking && <div className="btn-row">
+      {removing ? <>
+        <p>Remove this bookmark and all retries? The original interview stays intact. Enabled devices will sync this change.</p>
+        <button className="btn btn--danger" disabled={saving} onClick={async () => {
+          setSaving(true);
+          try { await deleteReview(id); refresh(); router.replace("/practice?mode=review&filter=saved"); }
+          catch { setMessage("Could not remove the review."); }
+          finally { setSaving(false); }
+        }}>Confirm removal</button>
+        <button className="btn" disabled={saving} onClick={() => remove(false)}>Cancel</button>
+      </> : <button className="textlink" onClick={() => remove(true)}>Remove saved review</button>}
+    </div>}
     {session.report && <Link className="textlink" href={"/report/" + session.id + "#review-" + number}>Open original report</Link>}
   </article>;
 }
@@ -115,6 +129,11 @@ export function ReviewQueue() {
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   const [query, setQuery] = useState("");
+  useEffect(() => {
+    const refresh = () => setRevision(n => n+1);
+    window.addEventListener("hotseat-reviews-updated", refresh);
+    return () => window.removeEventListener("hotseat-reviews-updated", refresh);
+  }, []);
   useEffect(() => {
     let live = true;
     Promise.all([listSessions(), getNotes()]).then(([sessions, notes]) => {
@@ -136,7 +155,7 @@ export function ReviewQueue() {
   </div>;
   return <section className="review-focus">
     <h2>Review questions</h2>
-    <p className="section__note">Revisit skipped answers and original scores below 70. Bookmarks and your five latest retries per question stay on this device.</p>
+    <p className="section__note">Revisit skipped answers and original scores below 70. The five latest retries per question are saved here. Enable review sync in Settings to share them across your devices.</p>
     <div className="review-filters">
       <select className="input" value={filter} aria-label="Review list" onChange={(e) => setFilter(e.target.value as Filter)}>
         {filters.map((f) => <option key={f}>{f}</option>)}
@@ -149,7 +168,7 @@ export function ReviewQueue() {
         <h3><Link href={reviewLink(id)}>{q.question}</Link></h3>
         <p className="field__help">{result?.assessed ? "Original " + result.score + "/100" : "Unscored"}
           {note?.attempts?.length ? " · Retry " + rating(note.attempts[0]) : ""}</p></div>
-      <div className="btn-row"><Bookmark id={id} onChange={refresh}/><Link className="btn" href={reviewLink(id)}>Retry</Link></div>
+      <div className="btn-row"><Bookmark key={String(note?.saved)} id={id} onChange={refresh}/><Link className="btn" href={reviewLink(id)}>Retry</Link></div>
     </article>)}
   </section>;
 }

@@ -26,3 +26,8 @@ function draw() {
 document.querySelector("#next").onclick = () => { index = (index + 1) % cards.length; draw(); };
 document.querySelector("#back").onclick = () => { index = Math.max(0, index - 1); draw(); };
 draw();
+
+// A first visit via the shared offline link can bypass the main app entirely.
+if (location.protocol === "https:" && navigator.onLine && "serviceWorker" in navigator && !navigator.serviceWorker.controller) {
+  void navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => undefined);
+}

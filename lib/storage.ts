@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetRound } from "./offline-draft";
 import { scoped } from "./identity";
 import { clearNotes, removeNotes } from "./review";
 import { clear, createStore, del, entries, get, set } from "idb-keyval";
@@ -228,7 +229,7 @@ export async function deleteEverything(localOnly = false) {
   if (!localOnly) await eraseCloud();
   disconnect();
   const results = await Promise.allSettled([
-    clear(sessions), clear(clips), clear(courses), clearNotes(), clearVoice(),
+    clear(sessions), clear(clips), clear(courses), clearNotes(), clearVoice(), forgetRound(),
     Promise.resolve().then(() => {
       localStorage.removeItem(SETTINGS_KEY);
       localStorage.removeItem(PROVIDER_KEY);
@@ -240,3 +241,5 @@ export async function deleteEverything(localOnly = false) {
     throw new Error("Some Hotseat data could not be deleted.");
   }
 }
+
+export const recordedClips = () => entries<string, Blob>(clips);

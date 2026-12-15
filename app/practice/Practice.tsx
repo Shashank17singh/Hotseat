@@ -23,6 +23,7 @@ const schedule = [
 
 function Placement({ initial }: { initial: Track }) {
   const [track, setTrack] = useState(initial);
+  const [setNumber, chooseSet] = useState("auto");
   const [checking, setChecking] = useState(false);
   const [name, focus] = tracks[track];
   const router = useRouter();
@@ -41,7 +42,7 @@ function Placement({ initial }: { initial: Track }) {
         questionCount: 15, difficulty: "medium", selfReview: true,
       };
       const previous = (await listSessions()).filter((s) => s.config.placement && s.config.company === config.company);
-      const plan = placementPlan(project, previous.length, track);
+      const plan = placementPlan(project, setNumber === "auto" ? previous.length : Number(setNumber), track);
       const id = crypto.randomUUID();
       const now = Date.now();
       await saveSession({ id, config, plan, createdAt: now, updatedAt: now, turns: [], deviceMode: device, status: "in_progress" });
@@ -66,6 +67,13 @@ function Placement({ initial }: { initial: Track }) {
         </select>
         <p className="field__help">Independent practice scenarios. Companies do not supply or endorse these questions.</p>
       </div>
+      <label className="field"><span className="field__label">Question set</span>
+        <select className="input" value={setNumber} onChange={e => chooseSet(e.target.value)}>
+          <option value="auto">Rotate automatically</option>
+          {[0,1,2].map(n => <option key={n} value={n}>Set {n+1}</option>)}
+        </select>
+        <span className="field__help">{track === "general" ? "Each set changes the coding exercises." : "Each set changes both coding exercises and four company scenarios."}</span>
+      </label>
       <label className="field"><span className="field__label">Target role</span>
         <input className="input" value={role} maxLength={120} required minLength={2} onChange={(e) => setRole(e.target.value)} /></label>
       <label className="field"><span className="field__label">Project from your résumé (optional)</span>

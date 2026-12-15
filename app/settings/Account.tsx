@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { account, type Account as Profile } from "@/lib/identity";
-import { retryProgress, writePersonalKey } from "@/lib/storage";
+import { listSessions, retryProgress, writePersonalKey } from "@/lib/storage";
 import { currentCode, disconnect, lastSyncIssue, signIn, syncChanged, syncedProgress } from "@/lib/sync";
 import { errorMessage } from "@/components/Notice";
+import { reviewsEnabled, synchronizeNotes } from "@/lib/review";
 import { Recovery } from "./Recovery";
 
 export function AccountPanel({ disabled }: { disabled: boolean }) {
@@ -51,7 +52,10 @@ export function AccountPanel({ disabled }: { disabled: boolean }) {
     setError("");
     setBusy(true);
     try {
-      const flushed = await retryProgress();
+      let flushed = await retryProgress();
+      if (reviewsEnabled()) {
+        try { await synchronizeNotes(await listSessions()); } catch { flushed = false; }
+      }
       if (logout) {
         if (!flushed) { setLeave(true); return; }
         leaveDevice();
@@ -67,7 +71,7 @@ export function AccountPanel({ disabled }: { disabled: boolean }) {
   return <section className="section" id="account" aria-labelledby="account-title">
     <h2 id="account-title">{user ? "Your Hotseat account" : "Hotseat account"}</h2>
     {user ? <>
-      <p className="section__note">Signed in as <strong>{user.name}</strong> (@{user.username}). Your encrypted progress summaries sync across devices. Full reports, bookmarks and recordings stay in this browser.</p>
+      <p className="section__note">Signed in as <strong>{user.name}</strong> (@{user.username}). Your encrypted progress summaries sync across devices. Full reports and recordings stay in this browser. Review sync is optional.</p>
       <div className="btn-row">
         <Link className="btn" href="/history">My progress</Link>
         <button className="btn" disabled={locked} onClick={() => void refreshStatus()}>Check sync</button>

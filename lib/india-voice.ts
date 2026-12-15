@@ -1,6 +1,6 @@
 "use client";
 
-// The worker holds model weights. Synthesized audio lives only for this playback.
+// Keep model weights in the worker and a bounded replay cache in memory only.
 type Clip = { audio: Float32Array<ArrayBuffer>; sampleRate: number };
 type Listener = (percent: number) => void;
 type Pending = { finish: (clip?: Clip) => void; timer: number };
@@ -154,12 +154,25 @@ const operators: Record<string, string> = {
   "&&": "logical and", "||": "logical or", "=>": "arrow", "+": "plus", "*": "star",
 };
 export function voiceChunks(sentence: string) {
-  const text = sentence.replace(/\bO\(n²\)/gi, "big O of n squared").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  const text = sentence
+    .replace(/\bO\(\s*1\s*\)/gi, "constant time")
+    .replace(/\bO\(\s*n\s*log\s*n\s*\)/gi, "big O of n log n")
+    .replace(/\bO\(\s*log\s*n\s*\)/gi, "big O of log n")
+    .replace(/\bO\(\s*n\s*\^\s*2\s*\)/gi, "big O of n squared")
+    .replace(/\bO\(\s*n\s*\)/gi, "big O of n")
+    .replace(/\bNode\.js\b/gi, "Node J S").replace(/\bNext\.js\b/gi, "Next J S")
+    .replace(/\bPostgreSQL\b/gi, "Postgres Q L").replace(/\bMySQL\b/gi, "My S Q L")
+    .replace(/\b(EC2|S3|IPv4|IPv6)\b/gi, word => [...word.toUpperCase()].join(" "))
+    .replace(/\bCI\/CD\b/gi, "C I and C D").replace(/\bHCLTech\b/gi, "H C L Tech")
+    .replace(/\b(\d+)\s*(ms|GB|MB|KB)\b/g, (_, n, unit: string) =>
+      n + " " + ({ ms: "milliseconds", GB: "gigabytes", MB: "megabytes", KB: "kilobytes" }[unit]))
+    .replace(/\bO\(n²\)/gi, "big O of n squared").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/\bC\+\+/gi, "C plus plus").replace(/\bC#/gi, "C sharp")
     .replace(/\bCOUNT\s*\(\s*\*\s*\)/gi, "count star")
     .replace(/===|!==|==|!=|<=|>=|\+\+|--|&&|\|\||=>|[<>=+*]/g, (op) => " " + operators[op] + " ")
     .replace(/&/g, " and ").replace(/%/g, " percent ").replace(/₹/g, " rupees ")
-    .replace(/(\d),(?=\d)/g, "$1").replace(/(\d)\.(?=\d)/g, "$1 point ")
+    .replace(/(\d),(?=\d)/g, "$1").replace(/(\d)\.(\d+)/g, (_, whole, fraction: string) =>
+      whole + " point " + [...fraction].map(d => digits[+d]).join(" "))
     .replace(/\d+/g, (n) => " " + numberName(n) + " ")
     .replace(/\b[A-Z]{2,5}\b/g, (word) => /^(STAR|REST|NASA|JSON)$/.test(word) ? word : [...word].join(" "))
     .replace(/[^a-zA-Z .,?!'"():;’“”–—-]/g, " ").replace(/\s+/g, " ").replace(/ +([.,?!])/g, "$1").trim();
@@ -176,13 +189,23 @@ export function voiceChunks(sentence: string) {
   return chunks.filter((chunk) => /[a-z]/i.test(chunk));
 }
 
-// Keep only two short phrases in memory while the session is open.
+// Share work between prefetch, live playback and replay. Never persist question audio.
+function phrase(text: string, rate: number) {
+  const key = rate + ":" + text;
+  const cached = primed.get(key);
+  if (cached) primed.delete(key);
+  const clip = cached ?? render(text, rate);
+  primed.set(key, clip);
+  if (primed.size > 8) primed.delete(primed.keys().next().value!);
+  void clip.then(value => {
+    if (!value && primed.get(key) === clip) primed.delete(key);
+  });
+  return clip;
+}
+
 export function primeGreeting(sentence: string, rate: number) {
   const [text] = voiceChunks(sentence);
-  const key = rate + ":" + text;
-  if (!text || progress !== 100 || primed.has(key)) return;
-  if (primed.size >= 2) primed.delete(primed.keys().next().value!);
-  primed.set(key, render(text, rate));
+  if (text && progress === 100) void phrase(text, rate);
 }
 
 function play(audio: AudioContext, clip: Clip, signal: AbortSignal) {
@@ -215,13 +238,7 @@ export async function speakIndian(
   if (!audio || !await prepareVoice() || signal.aborted) return 0;
   const chunks = sentences.flatMap((sentence, index) => voiceChunks(sentence).map((text) => ({ text, index })));
   if (!chunks.length) return 0;
-  function next(text: string) {
-    const key = rate + ":" + text;
-    const ready = primed.get(key);
-    primed.delete(key);
-    return ready ?? render(text, rate);
-  }
-  let upcoming = next(chunks[0].text);
+  let upcoming = phrase(chunks[0].text, rate);
   for (let i = 0; i < chunks.length; i++) {
     const clip = await upcoming;
     const { index } = chunks[i];
@@ -232,7 +249,7 @@ export async function speakIndian(
     if (i === 0 || chunks[i - 1].index !== index) onSentence?.(sentences[index]);
     const playing = play(audio, clip, signal);
     // Produce the next phrase while this one plays.
-    if (i + 1 < chunks.length) upcoming = next(chunks[i + 1].text);
+    if (i + 1 < chunks.length) upcoming = phrase(chunks[i + 1].text, rate);
     if (!await playing) return index;
   }
   return sentences.length;
