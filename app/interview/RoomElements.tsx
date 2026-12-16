@@ -86,13 +86,13 @@ export function Brief({ session, active, full }: { session: Session; active: boo
     </ol>}
     <h2>{active ? "Interview details" : "Your interview"}</h2>
     <dl>
-      <div><dt>Format</dt><dd>{config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}</dd></div>
+      <div><dt>Format</dt><dd>{session.projectBrief ? "Project deep dive" : session.defence ? "Résumé defence" : session.practiceSetup?.custom ? "Custom" : config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}</dd></div>
       <div><dt>Level</dt><dd>{labelOf(SENIORITIES, config.seniority)}</dd></div>
       <div><dt>Difficulty</dt><dd>{labelOf(DIFFICULTIES, config.difficulty)}</dd></div>
       {!active && !full && <div><dt>Questions</dt><dd>{plan.questions.length}</dd></div>}
       {config.focusSkill && <div><dt>Focus</dt><dd>{config.focusSkill}</dd></div>}
     </dl>
-    {(config.selfReview || config.companyContext) && <details open={!active && !full}><summary>Practice scenario</summary><p>{practiceScenario(config)}</p></details>}
+    {(config.selfReview || config.companyContext) && <details open={!active && !full}><summary>Practice scenario</summary><p>{session.defence || session.practiceSetup?.custom ? plan.greeting : practiceScenario(config)}</p></details>}
     {(answers.length > 0 || conversation?.intro || conversation?.questions.length) ? <details>
       <summary>Conversation so far</summary>
       <div className="brief__history">

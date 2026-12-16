@@ -43,9 +43,9 @@ export function skillProgress(sessions: Session[]) {
   for (const session of newestFirst) {
     if (!session.report) continue;
     const { config } = session;
-    const rows = scorecard(session).filter((row) => row.score !== undefined);
+    const rows = scorecard(session,false,false).filter((row) => row.score !== undefined);
     if (!rows.length) continue;
-    const key = JSON.stringify([labelKey(config.role), config.seniority, config.type, config.difficulty, Boolean(config.placement), Boolean(config.selfReview)]);
+    const key = JSON.stringify([labelKey(config.role), config.seniority, config.type, config.difficulty, Boolean(config.placement), Boolean(config.selfReview),!!session.defence,!!session.strict,!!session.practiceSetup?.custom]);
     const group: SkillGroup = groups.get(key) ?? { key, config, skills: new Map() };
     for (const row of rows) {
       if (row.score === undefined) continue;
@@ -76,7 +76,7 @@ export function suggestedFocus(
     if (row) combined.set(row.id, row);
   }
   const recent = [...combined.values()].filter((session) =>
-    !session.config.placement && labelKey(session.config.role) === labelKey(config.role) &&
+    !session.config.placement && !session.defence && labelKey(session.config.role) === labelKey(config.role) &&
     session.config.seniority === config.seniority &&
     session.config.difficulty === config.difficulty &&
     session.config.type === config.type &&

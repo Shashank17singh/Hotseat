@@ -6,7 +6,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { Bookmark } from "@/components/Bookmark";
 import { LabEditor } from "@/components/LabEditor";
 import { nextReview, retryChange } from "@/lib/revision";
-import { readAnswerDraft, retryKey, writeAnswerDraft } from "@/lib/answer-drafts";
+import { draftEditor, readAnswerDraft, retryKey, writeAnswerDraft } from "@/lib/answer-drafts";
 import { gradeCode, percent, type Grade } from "@/lib/grading";
 import { taskForQuestion } from "@/lib/lab";
 import { listSessions } from "@/lib/storage";
@@ -37,6 +37,7 @@ function Feedback({ result }: { result: RetryFeedback }) {
 function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
   const { id, q, number, session, note, result } = item;
   const lab = session.config.placement ? taskForQuestion(q.id) : undefined;
+  const [editor] = useState(()=>draftEditor(retryKey(id),id.split(":")[0]));
   const [restored] = useState(() => readAnswerDraft(retryKey(id), {text:lab?.starter ?? "",ticks:[] as number[]}));
   const [draft, setDraft] = useState(restored.text);
   const [stored,setStored] = useState(true);
@@ -56,7 +57,7 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
 
   function edit(text: string) {
     setDraft(text);
-    setStored(writeAnswerDraft(retryKey(id), {text,ticks:[]}));
+    setStored(editor.write({text,ticks:[]}));
     setTicks([]);
     setFeedback(undefined);
     setGrade(undefined);
@@ -86,13 +87,14 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
 
   async function finish() {
     if (!draft.trim() || saving || pending) return;
+    if (!editor.current() || !stored) { setStored(false); return; }
     setSaving(true);
     const attempt: Attempt = { text:draft, checked:ticks, feedback, date:Date.now(),
       tests:grade && {passed:grade.passed,total:grade.total},
       score:grade ? percent(grade) : Math.round(ticks.length * 100 / signals.length) };
     try {
       await addAttempt(id, attempt);
-      writeAnswerDraft(retryKey(id));
+      editor.write();
       setMessage("Retry saved · " + rating(attempt) + ". Your original score stays the same.");
       setFeedback(undefined);
       setGrade(undefined);
@@ -125,7 +127,7 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
         {signals.map((signal, i) => <label key={i}><input type="checkbox" checked={ticks.includes(i)}
           onChange={() => {
             const next = ticks.includes(i) ? ticks.filter(n => n !== i) : [...ticks,i];
-            setStored(writeAnswerDraft(retryKey(id),{text:draft,ticks:next}));
+            setStored(editor.write({text:draft,ticks:next}));
             setTicks(next);
           }} />{signal}</label>)}
       </fieldset>}
@@ -134,7 +136,7 @@ function Retry({ item, refresh }: { item: Item; refresh: () => void }) {
         <button className="btn" disabled={saving || pending} onClick={() => { setFeedback(undefined); setChecking(false); setMessage(""); }}>Edit answer</button>
       </div>
     </> : <button className="btn btn--primary" disabled={pending || !draft.trim() || draft === lab?.starter} onClick={() => void review()}>{pending ? "Checking code…" : "Review new answer"}</button>}
-    {!stored && <p role="alert">Could not save your draft. Keep the tab open.</p>}
+    {!stored && <p role="alert">Your draft changed in another tab, was deleted or could not be saved. Copy your answer before reloading.</p>}
     {message && <p role="status">{message}</p>}
     {!checking && last?.feedback && <Feedback result={last.feedback} />}
     {(first || last) && <details className="lab-example" open={checking}>

@@ -450,12 +450,12 @@ html:has(.summary-bar) { scroll-padding-bottom: 8rem; }
 .ready-focus h3 { font-size: var(--text-sm); font-weight: 500; color: var(--color-focus); }
 .ready-focus .textlink { display: inline-block; margin-top: var(--space-sm); }
 .ready-skill { font-size: var(--text-xl); line-height: 1.2; font-weight: 600; margin: var(--space-xs) 0; }
-.ready-meter + .ready-meter { margin-top: var(--space-sm); }
-.ready-meter > div { display: flex; justify-content: space-between; gap: var(--space-xs); font-size: var(--text-sm); }
-.ready-meter meter { width: 100%; display: block; height: 14px; }
+.topic-meter + .topic-meter, .ready-meter + .ready-meter { margin-top: var(--space-sm); }
+.topic-meter > div, .ready-meter > div { display: flex; justify-content: space-between; gap: var(--space-xs); font-size: var(--text-sm); }
+.topic-meter meter, .ready-meter meter { width: 100%; display: block; height: 14px; }
 .ready-meter meter::-webkit-meter-bar { background: var(--color-paper-3); border: none; }
 .ready-meter meter::-webkit-meter-optimum-value { background: var(--color-focus); }
-.ready-week summary { cursor: pointer; padding-block: var(--space-md); color: var(--color-focus); }
+.ready-week summary, .readiness-breakdown summary { cursor: pointer; padding-block: var(--space-md); color: var(--color-focus); }
 @media(max-width: 640px) {
   .ready-numbers { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .ready-focus { grid-template-columns: minmax(0,1fr); padding: var(--space-md); }
@@ -516,3 +516,10 @@ html:has(.summary-bar) { scroll-padding-bottom: 8rem; }
 .roadmap label { display:flex; gap:12px; cursor:pointer; overflow-wrap:anywhere; }
 .roadmap input { width:20px; height:20px; flex:none; accent-color:var(--color-focus); }
 .roadmap input:checked + span { color:var(--color-ink-2); text-decoration:line-through; }
+.custom-round { padding: 16px; margin-block: 16px; border: 1px solid var(--color-border); border-radius: 14px; min-width:0; }
+.custom-round .tick {display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;}
+.custom-round .tick input {width:18px;height:18px;flex:none;accent-color:var(--color-focus);}
+.custom-round legend {padding-inline:6px;}
+.custom-round .field {flex:1;min-width:110px}
+.custom-round .lab-heading {margin-block:10px;}
+.readiness-breakdown p {margin-bottom:10px}

@@ -103,7 +103,7 @@ test("offline navigation uses public cards and leaves private traffic out of cac
   await page.getByRole("button",{name:"Next question"}).click();
   await page.getByText("Check my answer").click();
   await expect(page.locator("#answer")).toContainText("complement");
-  const paths = await page.evaluate(async () => (await (await caches.open("hotseat-offline-v4")).keys()).map((r) => new URL(r.url).pathname));
+  const paths = await page.evaluate(async () => (await (await caches.open("hotseat-offline-v5")).keys()).map((r) => new URL(r.url).pathname));
   expect(paths.sort()).toEqual(["/hotseat-192.png","/hotseat-512.png","/lab/v1/javascript.js","/lab/v1/offline.js","/lab/v1/sql-wasm-browser.wasm","/lab/v1/sql.js","/offline.css","/offline.html","/offline.js"]);
 });
 

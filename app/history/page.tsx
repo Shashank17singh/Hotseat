@@ -125,9 +125,11 @@ export default function HistoryPage() {
                     <td>{shortDate(session.createdAt)}</td>
                     <td><Link href={href}>{session.config.role}</Link>
                       {session.config.company && <p className="field__help">{session.config.company}</p>}
+                      {session.strict && <p className="field__help">Strict · {session.timeLimitMinutes} min</p>}
+                      {session.report && session.report.questions.some(q=>!q.assessed) && <p className="field__help">Partial · {session.report.questions.filter(q=>q.assessed).length} of {session.plan.questions.length} scored</p>}
                       {session.config.selfReview && <p className="field__help">Self-rated</p>}
                     </td>
-                    <td className="hide-narrow">{session.defence ? "Résumé defence" : session.config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, session.config.type)}</td>
+                    <td className="hide-narrow">{session.projectBrief ? "Project deep dive" : session.defence ? "Résumé defence" : session.practiceSetup?.custom ? "Custom" : session.config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, session.config.type)}</td>
                     <td><span className="scorecell"><span className={`heat-key heat-${difficulty.heat}`} />{difficulty.label}</span></td>
                     <td>
                       {session.report ? (

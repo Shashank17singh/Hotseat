@@ -239,6 +239,8 @@ export type Session = {
   localRevision?: string;
   strict?: boolean;
   defence?: boolean;
+  projectBrief?: {name:string;stack:string;feature:string};
+  practiceSetup?: {project:string; variant:number; custom?:{javascript:number; sql:number; topics:number[]}};
   id: string;
   createdAt: number;
   updatedAt: number;

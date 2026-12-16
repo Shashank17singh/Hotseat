@@ -16,7 +16,7 @@ function coding(task: Task): PlannedQuestion {
 export type Level = "adaptive" | "easy" | "medium" | "hard";
 export function roundLevel(level: Level, history: Session[], company: string | undefined, role: string) {
   if (level !== "adaptive") return level;
-  const recent = history.filter(s => s.config.placement && s.config.company === company &&
+  const recent = history.filter(s => s.config.placement && !s.practiceSetup?.custom && s.config.company === company &&
     s.config.role.trim().toLowerCase() === role.trim().toLowerCase() && s.status === "complete" &&
     s.report?.questions.filter(q => q.assessed).length === 15)
     .sort((a,b) => b.createdAt-a.createdAt).slice(0,3);
@@ -59,7 +59,7 @@ export function placementPlan(project: string, variant = 0, track: Track = "gene
     ["Learning", "Tell me about a tool you had to learn quickly. How did you know you could use it correctly?", "Give one real task and how you checked the result.", "I described a concrete learning step.", "I explained how I verified the result."],
   ];
   const choose = (language: Task["language"]) => {
-    const options = tasks.filter((task) => task.language === language);
+    const options = tasks.filter((task) => task.language === language).slice(0,3);
     return coding(options[(variant + tracks[track][2]) % options.length]);
   };
   const plan: InterviewPlan = {
@@ -80,4 +80,34 @@ export function placementPlan(project: string, variant = 0, track: Track = "gene
     }
   }
   return plan;
+}
+
+export type Mix = NonNullable<NonNullable<Session["practiceSetup"]>["custom"]>;
+
+export function customPlan(project:string,variant:number,track:Track,level:Exclude<Level,"adaptive">,mix:Mix):InterviewPlan {
+  const base = placementPlan(project,variant,track,level);
+  const count = mix.javascript+mix.sql+mix.topics.length;
+  if (!Number.isInteger(variant) || variant<0 || ![mix.javascript,mix.sql].every(n=>Number.isInteger(n) && n>=0 && n<=10)
+    || count<1 || count>20 || mix.topics.some(n=>!Number.isInteger(n) || n<2 || n>=base.questions.length)
+    || new Set(mix.topics).size!==mix.topics.length) throw Error("Check your question selection.");
+  function choose(language:"javascript"|"sql") {
+    const options = tasks.filter(t=>t.language===language);
+    return Array.from({length:mix[language]},(_,i)=>{
+      const task = options[(variant*mix[language]+tracks[track][2]+i)%options.length];
+      const q = coding(task);
+      if (level==="easy") q.question+=" "+q.hint;
+      return q;
+    });
+  }
+  return {greeting:"Let’s begin your custom round. Take each question in order and explain your reasoning.",
+    questions:[...choose("javascript"),...choose("sql"),...mix.topics.map(i=>base.questions[i])]};
+}
+
+// Pre-existing reports predate practiceSetup. Recover their preset from the first
+// coding exercise, and project only from the known placement question template.
+export function repeatSetup(session:Session,track:Track) {
+  if (session.practiceSetup) return session.practiceSetup;
+  const index = tasks.filter(t=>t.language==="javascript").findIndex(t=>"campus-"+t.id===session.plan.questions[0]?.id);
+  const project = session.plan.questions[2]?.question.match(/^Walk me through your project (.+?)\. What did you personally build/)?.[1] ?? "";
+  return {variant:index<0?0:(index-tracks[track][2]+3)%3,project,custom:undefined};
 }

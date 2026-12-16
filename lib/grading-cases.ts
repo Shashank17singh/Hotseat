@@ -38,4 +38,4 @@ const hidden: Record<string,Task["cases"]> = {
     {input:tied,expected:[["Ali",0],["Dev",0],["Mia",0]]},{input:single,expected:[["Jay",73]]},
   ],
 };
-export const gradingCases = (task: Task) => [...task.cases,...(hidden[task.id] ?? [])];
+export const gradingCases = (task: Task) => [...task.cases,...(task.extra ?? hidden[task.id] ?? [])];
