@@ -1,4 +1,4 @@
-import { tasks, type Task } from "./lab";
+import { originalTasks as tasks, type Task } from "./lab";
 
 const compilers = {
   python: "cpython-3.13.18",

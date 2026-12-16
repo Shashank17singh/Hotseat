@@ -222,8 +222,10 @@ export function ReportView({ id }: { id: string }) {
         <button type="button" className="btn" disabled={saveStatus === "pending"} onClick={() => void persist(session)}>Retry saving report</button>
       </div>}
       <FullReport session={session} report={session.report} onPracticeAgain={() => {
-        if (session.defence) { router.push("/practice?mode=defence"); return; }
-        if (session.config.placement) { router.push("/practice"); return; }
+        if (session.defence || session.config.placement) {
+          router.push("/practice?mode="+(session.defence?"defence":"placement")+"&repeat="+encodeURIComponent(session.id));
+          return;
+        }
         writeSetupDraft(practiceDraft(session));
         router.push("/setup");
       }} />
@@ -235,7 +237,7 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
   const { config, plan, turns, practiceActivity } = session;
   const hasRequirements = Boolean(plan.jobRequirements?.length);
   const scorecardRows = scorecard(session, hasRequirements);
-  const weakest = scorecard(session).filter((item) => item.score !== undefined)
+  const weakest = scorecard(session).filter((item) => item.score !== undefined && item.score < 100)
     .sort((a, b) => (a.score ?? 100) - (b.score ?? 100))[0];
   const reached = report.questions.filter((q) => q.assessed);
   const points = reached.map((review) => {
@@ -282,7 +284,7 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
           <h1>{config.role}</h1>
           {config.company && <p className="page__sub">{config.company} simulation</p>}
           <p className="page__sub">
-            {config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}, {labelOf(DIFFICULTIES, config.difficulty)}, {new Date(session.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
+            {session.projectBrief ? "Project deep dive" : session.defence ? "Résumé defence" : session.practiceSetup?.custom ? "Custom" : config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}{session.strict && " · Strict"}, {labelOf(DIFFICULTIES, config.difficulty)}, {new Date(session.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
           </p>
         </div>
         <div className="btn-row">
@@ -304,7 +306,7 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
           <div className="btn-row"><SkillPractice session={session} skill={weakest.label} /></div>
         </div>}
         <p className="field__help export-note">The HTML report includes feedback that may quote you. The JSON data file includes full answers and any saved resume profile. Neither includes recordings.</p>
-        {reached.length < plan.questions.length && <p className="field__help" style={{ marginTop: "var(--space-xs)" }}>Scored on the {reached.length} of {plan.questions.length} questions you reached.</p>}
+        {reached.length < plan.questions.length && <p className="field__help" style={{ marginTop: "var(--space-xs)" }}>Scored on the {reached.length} of {plan.questions.length} questions you reached. Partial round · Excluded from readiness averages.</p>}
       </section>
 
       <ConversationReview session={session} />

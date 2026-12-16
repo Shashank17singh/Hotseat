@@ -1,7 +1,7 @@
 "use client";
 
 import JSZip from "jszip";
-import { answerDrafts } from "./answer-drafts";
+import { answerDrafts, validDraftKeys } from "./answer-drafts";
 import { account, sameSpace } from "./identity";
 import { playgroundDrafts } from "./lab-drafts";
 import { readRounds } from "./offline-draft";
@@ -25,13 +25,14 @@ export async function profileArchive(includeRecordings: boolean, includeCloud: b
     zip.file(file, blob, {compression:"STORE"});
     return { turn, file, type:blob.type };
   });
+  const keepDraft = validDraftKeys(sessions,notes);
   const profile = {
     version:1, created:new Date().toISOString(),
     account:user ? {name:user.name,username:user.username} : null,
     settings:{ voiceURI:settings.voiceURI, speechRate:settings.speechRate, speakQuestions:settings.speakQuestions,
       showSubtitles:settings.showSubtitles, recordVideo:settings.recordVideo, cameraPresence:settings.cameraPresence,
       suggestFocusSkills:settings.suggestFocusSkills, reviewSync:reviewsEnabled() },
-    sessions, courses, reviews:[...notes], answerDrafts:answerDrafts(), offlineDrafts:drafts, playgroundDrafts:playgroundDrafts(), synced, recordings:files,
+    sessions, courses, reviews:[...notes], answerDrafts:answerDrafts().filter(([key])=>keepDraft(key)), offlineDrafts:drafts, playgroundDrafts:playgroundDrafts(), synced, recordings:files,
   };
   zip.file("hotseat.json", JSON.stringify(profile, null, 2));
   zip.file("README.txt", "Hotseat personal export\n\nOpen hotseat.json in a text editor. It contains private practice data. Keep it safe.\n" +

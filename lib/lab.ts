@@ -1,8 +1,10 @@
+import bank from "./exercises.json";
+
 export type Cell = string | number | null;
 type TestCase = { input: (string | number | number[])[] | string; expected: number | string | number[] | Cell[][] };
 export type Task = {
   id: string; language: "javascript" | "sql" | "python" | "java" | "cpp"; title: string; topic: string; prompt: string; hint: string;
-  starter: string; cases: TestCase[];
+  starter: string; cases: TestCase[]; extra?: TestCase[];
 };
 
 export const sampleDb = `CREATE TABLE teams (id INTEGER PRIMARY KEY, team TEXT);
@@ -18,7 +20,7 @@ const emptyDb = `CREATE TABLE teams (id INTEGER PRIMARY KEY, team TEXT);
 CREATE TABLE staff (name TEXT, team_id INTEGER, salary INTEGER);
 INSERT INTO teams VALUES (1,'Data');`;
 
-export const tasks: Task[] = [
+export const originalTasks: Task[] = [
   { id: "pair", language: "javascript", title: "Two numbers, one target", topic: "Arrays",
     prompt: "Given an integer array and a target, return the indices of two different elements that add up to the target. Return the smaller index first, or an empty array if no pair exists. Each input has at most one valid pair.",
     hint: "Store each seen value and its index. Look for the complement before inserting the current value.",
@@ -59,6 +61,20 @@ export const tasks: Task[] = [
       { input: otherDb + " INSERT INTO staff VALUES ('Bo',2,75);", expected: [["Ali",45],["Bo",75],["Uma",75]] },
       { input: emptyDb, expected: [] }] },
 ];
+
+// Store the shared inputs once. Keep grading cases out of sample runs.
+export const tasks:Task[] = [...originalTasks,...bank.rows.map((row):Task=>{
+  const {id,kind,title,topic,prompt,hint} = row;
+  const sql = kind==="shop";
+  const cases:TestCase[] = bank.samples[kind as keyof typeof bank.samples].map((value,index)=>({
+    input:sql ? String(value) : [value],expected:row.outputs[index] as TestCase["expected"],
+  }));
+  const argument = kind==="array"?"integer array":kind==="text"?"ASCII string":"nonnegative integer";
+  return {id,title,topic,hint,language:sql?"sql":"javascript",
+    prompt:sql?prompt:"Given "+(kind==="number"?"a ":"an ")+argument+" x, "+prompt[0].toLowerCase()+prompt.slice(1),
+    starter:sql?"SELECT * FROM orders;":"function solve(x) {\n  // Return the result here.\n}",
+    cases:cases.slice(0,3),extra:cases.slice(3)};
+})];
 
 export function taskForQuestion(id?: string) {
   return tasks.find((task) => id === "campus-" + task.id);

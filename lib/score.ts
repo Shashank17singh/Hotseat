@@ -73,7 +73,7 @@ export function buildReport(llm: LlmReport, questions: PlannedQuestion[], turns:
   return { ...llm, overall, verdict: verdictFor(overall), questions: reviews };
 }
 
-export function scorecard(session: Session, byRequirement = false) {
+export function scorecard(session: Session, byRequirement = false, includeSkips = true) {
   const { plan, report, turns } = session;
   const groups = new Map<string, {
     label: string;
@@ -88,7 +88,7 @@ export function scorecard(session: Session, byRequirement = false) {
     const key = labelKey(label);
     const group = groups.get(key) ?? { label, questions: [] };
     const review = report?.questions.find((item) => item.id === question.id);
-    const answered = turns.some((turn) => turn.questionId === question.id && !turn.skipped && (turn.answer || turn.code));
+    const answered = turns.some((turn) => turn.questionId === question.id && ((includeSkips && turn.skipped) || turn.answer || turn.code));
     group.questions.push({
       id: question.id,
       number: index + 1,

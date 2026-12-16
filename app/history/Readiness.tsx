@@ -6,8 +6,14 @@ import { DIFFICULTIES, INTERVIEW_TYPES, SENIORITIES, labelOf } from "@/lib/catal
 import { tracks, type Track } from "@/lib/rounds";
 import { Roadmap } from "./Roadmap";
 import { readiness } from "@/lib/readiness";
-import type { Summary } from "@/lib/summaries";
+import type { InterviewSummary, Summary } from "@/lib/summaries";
 import type { Session } from "@/lib/types";
+
+function format(row:InterviewSummary) {
+  const mode = row.project ? "Project deep dive" : row.defence ? "Résumé defence" : row.mix ? "Custom · "+row.coverage?.total+" questions" :
+    row.config.placement ? "Placement" : labelOf(INTERVIEW_TYPES,row.config.type);
+  return mode+(row.strict?" · Strict":"")+(row.minutes?" · "+row.minutes+" min":"");
+}
 
 export function Readiness({ sessions, synced }: { sessions: Session[]; synced: Summary[] }) {
   const [filter, setFilter] = useState("");
@@ -22,7 +28,17 @@ export function Readiness({ sessions, synced }: { sessions: Session[]; synced: S
   const group = groups.find((g) => g.id === selected) ?? groups[0];
   if (!group) return null;
   const { count, average, latest, change, skills } = group;
-  const focus = skills[0]?.label;
+  const focus = skills[0]?.average < 100 ? skills[0].label : undefined;
+  const source = local.find(s=>s.id===(group.recent[0] ?? group.first).id);
+  const repeat = source && (source.defence || source.config.placement) ? "/practice?mode="+(source.defence?"defence":"placement")+"&repeat="+encodeURIComponent(source.id) :
+    group.first.defence ? "/practice?mode=defence" : group.config.placement ? active ? "/practice?company="+active : "/practice" : "/setup";
+  const drill = group.recent.flatMap(row=>{
+    const session = local.find(s=>s.id===row.id);
+    return session?.plan.questions.flatMap(q=>{
+      const mark = session.report?.questions.find(m=>m.id===q.id);
+      return q.competency===focus && mark?.assessed && mark.score<100 ? [{id:session.id+":"+q.id,score:mark.score}] : [];
+    }) ?? [];
+  }).sort((a,b)=>a.score-b.score)[0];
   const scope = JSON.stringify([active,group.id]);
   return <section className="section readiness" aria-labelledby="readiness-title">
     <div className="lab-heading">
@@ -38,29 +54,39 @@ export function Readiness({ sessions, synced }: { sessions: Session[]; synced: S
       {active && <span className="field__help">{tracks[active][0]} rounds on this device. Company names stay out of synced score summaries.</span>}
     </label>}
     <select aria-label="Readiness group" className="input" value={group.id} onChange={(e) => setSelected(e.target.value)}>
-      {groups.map(({ id, config: c }) => <option key={id} value={id}>{c.role} · {labelOf(SENIORITIES, c.seniority)} · {c.placement ? "Placement" : labelOf(INTERVIEW_TYPES, c.type)} · {labelOf(DIFFICULTIES, c.difficulty)} · {c.selfReview ? "Self-rated" : "AI"}</option>)}
+      {groups.map(({ id, config: c, first }) => <option key={id} value={id}>{c.role} · {labelOf(SENIORITIES, c.seniority)} · {format(first)} · {labelOf(DIFFICULTIES, c.difficulty)} · {c.selfReview ? "Self-rated" : "AI"}</option>)}
     </select>
-    <p className="field__help ready-context">{group.config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, group.config.type)} · {labelOf(DIFFICULTIES, group.config.difficulty)} · {group.config.selfReview ? "Self-rated" : "AI-scored"}</p>
-    <dl className="ready-numbers">
+    <p className="field__help ready-context">{format(group.first)} · {labelOf(DIFFICULTIES, group.config.difficulty)} · {group.config.selfReview ? "Self-rated" : "AI-scored"}</p>
+    {group.partial>0 && <p className="field__help">{group.partial} partial {group.partial===1?"round is":"rounds are"} saved in History and excluded from readiness comparisons.</p>}
+    {count>0 && <dl className="ready-numbers">
       <div><dt>Latest</dt><dd>{latest}<small>/100</small></dd></div>
       <div><dt>Average · last {Math.min(5, count)}</dt><dd>{average}</dd></div>
       <div><dt>Change</dt><dd>{change === undefined ? "—" : (change > 0 ? "+" : "") + change}</dd></div>
       <div><dt>Completed</dt><dd>{count}</dd></div>
-    </dl>
+    </dl>}
+    {group.recent.length>0 && <details className="readiness-breakdown">
+      <summary>Score trends and topic averages</summary>
+      <p className="field__help">Up to five fully scored rounds, newest first. Topic averages use the skill scores in these rounds.</p>
+      {group.recent.map(r=><p key={r.id}>{new Date(r.date).toLocaleDateString()} · {r.overall}/100
+        {r.coverage && " · "+r.coverage.answered+" of "+r.coverage.total+" answered"}</p>)}
+      {group.axes.map(axis=><div className="topic-meter" key={axis.label}><div><span>{axis.label}</span><strong>{axis.value}/100</strong></div>
+        <meter min={0} max={100} value={axis.value} aria-label={axis.label}/></div>)}
+    </details>}
     {focus ? <div className="ready-focus">
       <div>
         <h3>Focus next</h3><p className="ready-skill">{focus}</p>
         <p className="field__help">Your lowest average in these rounds. Skipped questions score zero.</p>
         {skills[0].attempts === 1 && <p className="field__help">One score so far. Repeat this skill before drawing conclusions.</p>}
-        {/sql|databases/i.test(focus) && <Link href="/practice?mode=sql" className="textlink">Open SQL practice</Link>}
-        {/algorithms|javascript|data structures/i.test(focus) && <Link href="/practice?mode=javascript" className="textlink">Open coding practice</Link>}
+        {drill && <Link className="textlink" href={"/practice?mode=review&item="+encodeURIComponent(drill.id)}>Retry this weak question</Link>}
+        {!drill && /sql|databases/i.test(focus) && <Link href="/practice?mode=sql" className="textlink">Open SQL practice</Link>}
+        {!drill && /algorithms|javascript|data structures/i.test(focus) && <Link href="/practice?mode=javascript" className="textlink">Open coding practice</Link>}
       </div>
       <div>{skills.slice(0, 4).map((skill) => <div className="ready-meter" key={skill.label}>
         <div><span>{skill.label}</span><strong>{skill.average}/100</strong></div>
         <meter aria-label={skill.label + " average"} min={0} max={100} value={skill.average} />
       </div>)}</div>
-    </div> : <p className="section__note">Complete a scored answer to see skill recommendations.</p>}
+    </div> : <p className="section__note">{skills.length?"All measured skills are at 100. Try a harder round.":"Finish a full round to see recommendations."}</p>}
     {!!skills.length && <Roadmap key={scope} scope={scope} skills={skills}
-      href={active ? "/practice?company="+active : group.config.placement ? "/practice" : "/setup"} />}
+      href={repeat} />}
   </section>;
 }

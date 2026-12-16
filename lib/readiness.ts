@@ -17,16 +17,26 @@ export function readiness(sessions: Session[], remote: Summary[]) {
   const groups = new Map<string, InterviewSummary[]>();
   for (const row of [...unique.values()].sort((a, b) => b.date - a.date)) {
     const c = row.config;
-    const id = JSON.stringify([labelKey(c.role), c.seniority, c.type, c.difficulty, !!c.selfReview, !!c.placement]);
+    const base = [labelKey(c.role), c.seniority, c.type, c.difficulty, !!c.selfReview, !!c.placement];
+    if (row.project) base.push("project");
+    if (row.defence || row.strict || row.minutes || row.mix) base.push(!!row.defence,!!row.strict,String(row.minutes || 0),row.mix ?? "");
+    const id = JSON.stringify(base);
     const entries = groups.get(id) ?? [];
     entries.push(row);
     groups.set(id, entries);
   }
   return [...groups].map(([id, rows]) => {
-    const recent = rows.slice(0, 5);
+    const complete = rows.filter(row=>!row.coverage || row.coverage.assessed===row.coverage.total);
+    const recent = complete.slice(0,5);
+    const axes = new Map<string,number[]>();
     const scores = new Map<string, { label: string; values: number[] }>();
     for (const row of recent) {
       for (const skill of row.skills) {
+        const axis = /sql|data structures|algorithms|coding/i.test(skill.label) ? "Coding and SQL" :
+          /team|conflict|collaborat|communicat|prioritis|judgement|leadership|learning|mentoring|motivation|resilience/i.test(skill.label) ? "Behaviour and communication" :
+          /ownership|project|measuring outcomes|technical choices|debugging/i.test(skill.label) ? "Project discussion" : "Technical topics";
+        if (!axes.has(axis)) axes.set(axis,[]);
+        axes.get(axis)!.push(skill.score);
         const key = labelKey(skill.label);
         if (!scores.has(key)) scores.set(key, { label: skill.label, values: [] });
         scores.get(key)!.values.push(skill.score);
@@ -36,8 +46,10 @@ export function readiness(sessions: Session[], remote: Summary[]) {
       label, average: mean(values), attempts: values.length,
     })).sort((a, b) => a.average - b.average || b.attempts - a.attempts || a.label.localeCompare(b.label));
     return {
-      id, config: rows[0].config, count: rows.length, average: mean(recent.map((r) => r.overall)),
-      latest: rows[0].overall, change: rows.length > 1 ? rows[0].overall - rows[1].overall : undefined, skills,
+      id, config: rows[0].config, first:rows[0], count: complete.length, partial:rows.length-complete.length,
+      average: recent.length ? mean(recent.map((r) => r.overall)) : undefined, recent,
+      axes:[...axes].map(([label,values])=>({label,value:mean(values)})),
+      latest: recent[0]?.overall, change: recent.length > 1 ? recent[0].overall - recent[1].overall : undefined, skills,
     };
   });
 }

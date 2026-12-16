@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { sampleDb, type Cell, type Task } from "@/lib/lab";
+import { type Cell, type Task } from "@/lib/lab";
 import { isRemote, languages, runRemote } from "@/lib/remote-lab";
 import { LIMITS } from "@/lib/types";
 
@@ -87,7 +87,7 @@ export function LabEditor({ task, source, onChange, exam = false, inRoom = false
         onClick={() => change(task.starter)}>{source ? "Reset code" : "Use starter code"}</button>}
     </div>
     {sql ? <details className="lab-example" open>
-      <summary>Sample database</summary><pre>{sampleDb}</pre>
+      <summary>Sample database</summary><pre>{String(task.cases[0].input)}</pre>
     </details> : <div className="lab-example">
       <span>Example</span> <code>solve({(task.cases[0].input as unknown[]).map((v) => JSON.stringify(v)).join(", ")}) returns {JSON.stringify(task.cases[0].expected)}</code>
     </div>}
@@ -108,7 +108,7 @@ export function LabEditor({ task, source, onChange, exam = false, inRoom = false
       {results.map((result, index) => {
         const sample = task.cases[index];
         return <details key={index} open={!result.passed || (sql && index === 0)}>
-          <summary><span className={result.passed ? "lab-ok" : "lab-miss"}>{result.passed ? "Passed" : "Check"}</span> · {sql ? ["Sample data", "Ties and empty teams", "No employees"][index] : "Test " + (index + 1)}</summary>
+          <summary><span className={result.passed ? "lab-ok" : "lab-miss"}>{result.passed ? "Passed" : "Check"}</span> · {sql ? (task.extra ? ["Sample data","Ties and repeated days","No orders"] : ["Sample data", "Ties and empty teams", "No employees"])[index] : "Test " + (index + 1)}</summary>
           {!sql && <p>Input <code>{JSON.stringify(sample.input)}</code></p>}
           {sql && index > 0 && <pre>{String(sample.input)}</pre>}
           {Array.isArray(result.actual) ? <div className="lab-table">

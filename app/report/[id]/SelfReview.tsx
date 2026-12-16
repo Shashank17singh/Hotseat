@@ -1,6 +1,6 @@
 "use client";
 
-import { checklistKey, readAnswerDraft, writeAnswerDraft } from "@/lib/answer-drafts";
+import { checklistKey, draftEditor, readAnswerDraft } from "@/lib/answer-drafts";
 import { taskForQuestion } from "@/lib/lab";
 import { useState } from "react";
 import type { SelfRatings } from "@/lib/practice";
@@ -8,6 +8,7 @@ import type { Session } from "@/lib/types";
 
 export function SelfReview({ session, onFinish }: { session: Session; onFinish: (ratings: SelfRatings) => void }) {
   const key = checklistKey(session.id);
+  const [editor] = useState(()=>draftEditor(key,session.id));
   const [ratings, setRatings] = useState<SelfRatings>(() => readAnswerDraft(key,{}));
   const [stored, setStored] = useState(true);
   const answered = session.plan.questions.filter((q) =>
@@ -22,13 +23,13 @@ export function SelfReview({ session, onFinish }: { session: Session; onFinish: 
       point === -1 ? [-1] : [...selected.filter((i) => i !== -1), point];
     const updated = {...ratings,[id]:next};
     setRatings(updated);
-    setStored(writeAnswerDraft(key,updated));
+    setStored(editor.write(updated));
   }
 
   return (
-    <form onSubmit={(event) => { event.preventDefault(); if (!pending) onFinish(ratings); }}>
+    <form onSubmit={(event) => { event.preventDefault(); if (!pending && stored && editor.current()) onFinish(ratings); else if (!pending) setStored(false); }}>
       <h1>Review your answers</h1>
-      {!stored && <p role="alert">Could not save this checklist. Keep the tab open.</p>}
+      {!stored && <p role="alert">This checklist changed or could not be saved. Reload before submitting.</p>}
       <p className="page__sub">Check only points you can find in your answer. Each counts equally. Skipped questions score zero.</p>
       {session.timedOut && <p role="status">Time is up. Your last draft was submitted and unanswered questions count as skips.</p>}
       {answered.map((question) => (

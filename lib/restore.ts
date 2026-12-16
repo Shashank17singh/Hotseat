@@ -2,13 +2,13 @@
 
 import JSZip from "jszip";
 import { z } from "zod";
-import { restoreAnswerDrafts } from "./answer-drafts";
+import { restoreAnswerDrafts, validDraftKeys } from "./answer-drafts";
 import { sameSpace } from "./identity";
 import { tasks } from "./lab";
 import { remoteTasks } from "./remote-lab";
 import { playgroundDrafts, saveSolution } from "./lab-drafts";
 import { restoreRounds } from "./offline-draft";
-import { restoreReviews } from "./review";
+import { getNotes, restoreReviews } from "./review";
 import { reviewsSchema } from "./review-data";
 import { listSessions, restoreInterviews, restoreCourses, restoreRecordings } from "./storage";
 import { ConfigSchema, CourseRequestSchema, LessonSchema, LIMITS, LlmReportSchema, OutlineSchema,
@@ -29,7 +29,13 @@ const report = LlmReportSchema.extend({
   })).max(20),
 });
 const session = z.object({
-  id,createdAt:timestamp,updatedAt:timestamp,config:ConfigSchema,profile:ProfileSchema.optional(),
+  id,createdAt:timestamp,updatedAt:timestamp,
+  config:ConfigSchema.extend({questionCount:z.number().int().min(1).max(20)}),
+  projectBrief:z.object({name:z.string().max(80),stack:z.string().max(140),feature:z.string().max(180)}).optional(),
+  practiceSetup:z.object({project:z.string().max(80),variant:z.number().int().min(0).max(100000),
+    custom:z.object({javascript:z.number().int().min(0).max(10),sql:z.number().int().min(0).max(10),
+      topics:z.array(z.number().int().min(2).max(14)).max(13)}).optional()}).optional(),
+  profile:ProfileSchema.optional(),
   plan:PlanSchema,turns:z.array(TurnSchema).max(120),report:report.optional(),
   status:z.enum(["in_progress","awaiting_report","complete"]),
   courseId:id.optional(),deviceMode:z.enum(["typed","camera","microphone"]).optional(),
@@ -140,8 +146,8 @@ export async function previewBackup(file:File) {
     // A retry after a storage failure can fill in clips for an identical session.
     const matching = new Set(data.sessions.filter(s=>all.get(s.id)?.updatedAt===s.updatedAt).map(s=>s.id));
     n += (await restoreRecordings(clips.filter(([key])=>matching.has(key.split("/")[0])))).size;
-    n += restoreAnswerDrafts(data.answerDrafts.filter(([key])=>!key.startsWith("review/") ||
-      all.get(key.slice(7))?.status==="awaiting_report"));
+    const keepDraft = validDraftKeys([...all.values()],await getNotes());
+    n += restoreAnswerDrafts(data.answerDrafts.filter(([key])=>keepDraft(key)));
     for (const task of code) {
       if (Object.hasOwn(playgroundDrafts(),task.id)) continue;
       const source = data.playgroundDrafts[task.id];
