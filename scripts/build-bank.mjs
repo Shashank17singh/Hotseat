@@ -26,6 +26,9 @@ for (const [id,title,topic,prompt,hint,query] of sql) {
 assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
 const output = '{"samples":'+JSON.stringify(samples)+',"rows":[\n'+rows.map(row=>JSON.stringify(row)).join(",\n")+"\n]}\n";
 const path = new URL("../lib/exercises.json",import.meta.url);
-if (process.argv.includes("--check")) assert.equal(await readFile(path,"utf8"),output,"Regenerate with node scripts/build-bank.mjs");
+if (process.argv.includes("--check")) {
+  const stored = await readFile(path, "utf8");
+  assert.equal(stored.replaceAll("\r\n", "\n"), output, "Regenerate with node scripts/build-bank.mjs");
+}
 else await writeFile(path,output);
 console.log(rows.length+" exercises verified against reference solutions");
