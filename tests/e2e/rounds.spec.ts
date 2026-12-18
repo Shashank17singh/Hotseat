@@ -1,3 +1,4 @@
+import { openSavedRetry } from "./practice-actions";
 import { expect, test, type Page } from "./silent";
 
 const button = (page:Page,name:string) => page.getByRole("button",{name,exact:true});
@@ -122,10 +123,7 @@ test("a rewritten retry must be assessed again", async ({page}) => {
   await expect(button(page,"Run query")).toBeVisible();
   await button(page,"Skip").click();
   await expect(page.getByTestId("question")).toContainText("Walk me through");
-  await button(page,"Bookmark").click();
-  await expect(button(page,"Bookmarked")).toBeVisible();
-  await page.goto("/practice?mode=review&filter=saved");
-  await page.getByText("Retry",{exact:true}).click();
+  await openSavedRetry(page);
   await page.getByLabel("New answer").fill("My first answer");
   await button(page,"Review new answer").click();
   await page.locator(".retry-check input").first().check();

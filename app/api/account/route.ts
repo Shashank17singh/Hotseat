@@ -1,5 +1,6 @@
 import { createHash, createHmac } from "node:crypto";
 import { z } from "zod";
+import { privateRpcRequest } from "@/lib/server/private-rpc";
 import { checkRateLimit } from "@/lib/server/rate-limit";
 
 const hex = z.string().regex(/^[a-f0-9]{64}$/);
@@ -14,12 +15,9 @@ const reply = (status: number, vault?: string) => Response.json(vault ? { vault 
   { status, headers: { "Cache-Control": "private, no-store" } });
 
 export async function POST(request: Request) {
-  const url = process.env.HOTSEAT_SUPABASE_URL;
-  const key = process.env.HOTSEAT_SUPABASE_KEY;
-  const secret = process.env.HOTSEAT_SYNC_GATEWAY;
-  if (!url || !key || !secret) return reply(503);
-  if (request.headers.get("sec-fetch-site") === "cross-site" ||
-    !request.headers.get("content-type")?.startsWith("application/json")) return reply(403);
+  const context = privateRpcRequest(request);
+  if (context instanceof Response) return context;
+  const { url, key, secret } = context;
   if (Number(request.headers.get("content-length")) > 5200) return reply(413);
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return reply(400);
