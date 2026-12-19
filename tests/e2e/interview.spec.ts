@@ -1,3 +1,4 @@
+import { deleteLocalPracticeData } from "./practice-actions";
 import { expect, test } from "./silent";
 import type { Page } from "./silent";
 
@@ -40,6 +41,76 @@ async function speakAnswer(page: Page) {
   await page.waitForTimeout(2500);
   await page.getByRole("button", { name: "Stop answer" }).click();
   await expect(page.getByRole("button", { name: "Send answer" })).toBeVisible();
+}
+
+async function startFiveQuestionInterview(page: Page) {
+  await page.getByText("5", { exact: true }).click();
+  await page.getByRole("button", { name: "Start interview" }).click();
+}
+
+async function beginInterview(page: Page) {
+  await page.getByRole("button", { name: "Begin interview" }).click();
+  await waitForTurn(page);
+}
+
+async function endInterview(page: Page) {
+  await page.getByRole("button", { name: "End early" }).click();
+  await page.getByRole("button", { name: "End interview" }).click();
+}
+
+async function submitTypedAnswer(page: Page, answer: string) {
+  await page.getByLabel("Your answer").fill(answer);
+  await page.getByRole("button", { name: "Send answer" }).click();
+  await waitForTurn(page);
+}
+
+function collectApiPosts(page: Page) {
+  const posts: string[] = [];
+  page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/api/")) posts.push(r.url()); });
+  return posts;
+}
+
+async function installCaptions(page: Page, transcript: string) {
+  await page.addInitScript((transcript) => {
+    class Captions {
+      onresult?: (event: unknown) => void;
+      start() {
+        this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript } }] });
+      }
+      stop() {}
+    }
+    Object.defineProperty(window, "SpeechRecognition", { value: Captions });
+  }, transcript);
+}
+
+async function openGuidedSetup(page: Page, role: string) {
+  await page.goto("/setup");
+  await page.getByText("Guided practice", { exact: true }).click();
+  await page.getByLabel("Role you are applying for").fill(role);
+}
+
+async function beginRecording(page: Page) {
+  await page.getByRole("button", { name: "Begin interview" }).click();
+  await expect(page.getByTestId("room-state")).toHaveText("Recording your answer");
+  await page.waitForTimeout(1300);
+}
+
+async function openHandsFreeInterview(page: Page) {
+  await startInterview(page);
+  await page.getByRole("checkbox", { name: /Hands-free conversation/ }).check();
+  await beginRecording(page);
+}
+
+async function openTypedInterview(page: Page) {
+  await startInterview(page);
+  await beginInterview(page);
+  await page.getByRole("button", { name: "Type instead" }).click();
+}
+
+async function speakWithoutServerTranscription(page: Page) {
+  await beginInterview(page);
+  await speakAnswer(page);
+  await expect(page.getByRole("button", { name: "Retry transcription" })).toHaveCount(0);
 }
 
 test("the hero form carries role and difficulty into setup", async ({ page }) => {
@@ -117,10 +188,8 @@ test("microphone-only setup and resume never request a camera", async ({ page })
   await expect(page.getByRole("radio", { name: /Microphone only/ })).toBeChecked();
   await page.getByRole("button", { name: "Test microphone" }).click();
   await expect(page.getByRole("button", { name: "Stop test" })).toBeVisible();
-  await page.getByText("5", { exact: true }).click();
-  await page.getByRole("button", { name: "Start interview" }).click();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await startFiveQuestionInterview(page);
+  await beginInterview(page);
   await expect(page.getByRole("button", { name: "Start answer" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Camera off" })).toBeDisabled();
   await page.reload();
@@ -150,10 +219,8 @@ test("typed-only interviews keep speech and never request a mic or camera", asyn
   await expect(typed).toBeChecked();
   await expect(page.getByRole("button", { name: /Test mic/ })).toHaveCount(0);
   await page.getByLabel("Track practice activity").check();
-  await page.getByText("5", { exact: true }).click();
-  await page.getByRole("button", { name: "Start interview" }).click();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await startFiveQuestionInterview(page);
+  await beginInterview(page);
   await expect(page.getByTestId("practice-activity")).toContainText("Tab switches only");
   await expect(page.getByRole("button", { name: /Start answer|Mic on|Camera on|Type instead/ })).toHaveCount(0);
   const answer = page.getByLabel("Your answer", { exact: true });
@@ -167,8 +234,7 @@ test("typed-only interviews keep speech and never request a mic or camera", asyn
   await page.getByRole("button", { name: "Resume interview" }).click();
   await waitForTurn(page);
   await expect(answer).toBeEditable();
-  await page.getByRole("button", { name: "End early" }).click();
-  await page.getByRole("button", { name: "End interview" }).click();
+  await endInterview(page);
   await expect(page.getByTestId("overall")).toBeVisible();
   await page.getByRole("button", { name: "Practise again" }).click();
   await expect(typed).toBeChecked();
@@ -208,8 +274,7 @@ test("a video encoder failure falls back to audio and keeps the interview usable
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await startInterview(page);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await speakAnswer(page);
   await expect(page.locator("audio[aria-label='Preview your answer']")).toBeVisible();
   await expect(page.getByLabel(/as transcribed/)).toHaveValue(/billing service/);
@@ -219,8 +284,7 @@ test("a video encoder failure falls back to audio and keeps the interview usable
 test("a missing audio recorder offers typing and never submits empty media", async ({ page }) => {
   await page.addInitScript(() => { Object.defineProperty(window, "MediaRecorder", { value: undefined }); });
   await startInterview(page);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await page.getByRole("button", { name: "Start answer" }).click();
   await expect(page.getByLabel("Your answer", { exact: true })).toBeEditable({ timeout: 1500 });
   await page.getByLabel("Your answer").fill("I compared two approaches.");
@@ -230,8 +294,7 @@ test("a missing audio recorder offers typing and never submits empty media", asy
 
 test("holding space does not immediately stop recording", async ({ page }) => {
   await startInterview(page);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await expect(page.getByRole("button", { name: "Start answer" })).toBeEnabled();
   await page.getByTestId("question").click();
   await page.keyboard.down("Space");
@@ -256,8 +319,7 @@ test("a storage failure keeps the clip available until retry or explicit discard
   let replies = 0;
   page.on("request", (request) => { if (request.url().endsWith("/api/turn")) replies++; });
   await startInterview(page);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await speakAnswer(page);
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(page.getByTestId("room-state")).toHaveText("Check your answer");
@@ -266,39 +328,23 @@ test("a storage failure keeps the clip available until retry or explicit discard
   await page.getByRole("button", { name: "Retry saving recording" }).click();
   await expect(page.getByTestId("question")).toContainText("measurable result");
   expect(replies).toBe(1);
-  await page.getByRole("button", { name: "End early" }).click();
-  await page.getByRole("button", { name: "End interview" }).click();
+  await endInterview(page);
   await expect(page.getByLabel("Your recorded answer")).toBeVisible();
 });
 
 test("quick replies let candidates ask for context aloud before answering", async ({ page }) => {
   await fakeMic(page, 0.3);
-  const posts: string[] = [];
-  page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/api/")) posts.push(r.url()); });
-  await page.addInitScript(() => {
-    class Captions {
-      onresult?: (event: unknown) => void;
-      start() {
-        this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "Could you give me more context?" } }] });
-      }
-      stop() {}
-    }
-    Object.defineProperty(window, "SpeechRecognition", { value: Captions });
-  });
-  await page.goto("/setup");
-  await page.getByText("Guided practice", { exact: true }).click();
-  await page.getByLabel("Role you are applying for").fill("Data Analyst");
+  const posts = collectApiPosts(page);
+  await installCaptions(page, "Could you give me more context?");
+  await openGuidedSetup(page, "Data Analyst");
   await page.getByText("Microphone only", { exact: true }).click();
-  await page.getByText("5", { exact: true }).click();
-  await page.getByRole("button", { name: "Start interview" }).click();
+  await startFiveQuestionInterview(page);
   const quick = page.getByRole("radio", { name: /Quick replies/ });
   await expect(quick).toHaveCount(0);
   await page.getByRole("checkbox", { name: /Hands-free conversation/ }).check();
   await expect(quick).not.toBeChecked();
   await quick.check();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await expect(page.getByTestId("room-state")).toHaveText("Recording your answer");
-  await page.waitForTimeout(1300);
+  await beginRecording(page);
   await page.evaluate(() => window.dispatchEvent(new Event("test-silence")));
   await expect(page.getByRole("region", { name: "Maya’s reply" })).toContainText("quarter", { timeout: 6500 });
   await expect(page.getByTestId("room-state")).toHaveText("Recording your answer");
@@ -315,9 +361,7 @@ test("hands-free conversation waits for speech, gives review time and starts the
   const handsFree = page.getByRole("checkbox", { name: /Hands-free conversation/ });
   await expect(handsFree).not.toBeChecked();
   await handsFree.check();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await expect(page.getByTestId("room-state")).toHaveText("Recording your answer");
-  await page.waitForTimeout(1300);
+  await beginRecording(page);
   await page.evaluate(() => window.dispatchEvent(new Event("test-silence")));
   await expect(page.getByRole("button", { name: /Review first/ })).toBeVisible({ timeout: 10000 });
   expect(calls).toHaveLength(0);
@@ -335,11 +379,7 @@ test("leaving a hands-free turn holds the recording without uploading it", async
   await fakeMic(page, 0.3);
   let uploads = 0;
   page.on("request", (request) => { if (request.url().endsWith("/api/transcribe")) uploads++; });
-  await startInterview(page);
-  await page.getByRole("checkbox", { name: /Hands-free conversation/ }).check();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await expect(page.getByTestId("room-state")).toHaveText("Recording your answer");
-  await page.waitForTimeout(1300);
+  await openHandsFreeInterview(page);
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, value: true });
     document.dispatchEvent(new Event("visibilitychange"));
@@ -359,8 +399,7 @@ test("transcription retry reuses an unsent take and can download a copy", async 
     return uploads === 1 ? route.fulfill({ status: 503, json: { code: "upstream", message: "Temporary outage" } }) : route.continue();
   });
   await startInterview(page);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await speakAnswer(page);
   await expect(page.getByText("Temporary outage")).toBeVisible();
   const download = page.waitForEvent("download");
@@ -378,11 +417,7 @@ test("end confirmation pauses hands-free recording before transcription or submi
   page.on("request", (request) => {
     if (/\/api\/(transcribe|turn)$/.test(request.url())) requests.push(request.url());
   });
-  await startInterview(page);
-  await page.getByRole("checkbox", { name: /Hands-free conversation/ }).check();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await expect(page.getByTestId("room-state")).toHaveText("Recording your answer");
-  await page.waitForTimeout(1300);
+  await openHandsFreeInterview(page);
   await page.getByRole("button", { name: "End early" }).click();
   await page.evaluate(() => window.dispatchEvent(new Event("test-silence")));
   await expect(page.getByLabel("Preview your answer")).toBeVisible();
@@ -395,11 +430,9 @@ test("end confirmation pauses hands-free recording before transcription or submi
 test("ending an interview discards an unsent recording", async ({ page }) => {
   await fakeMic(page, 0.3);
   await startInterview(page);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await speakAnswer(page);
-  await page.getByRole("button", { name: "End early" }).click();
-  await page.getByRole("button", { name: "End interview" }).click();
+  await endInterview(page);
   await expect(page.getByRole("heading", { name: "No answers to review" })).toBeVisible();
 
   const savedClips = await page.evaluate(async () => {
@@ -429,8 +462,7 @@ test("a full voice interview reaches a scored report with a playable clip", asyn
   ].join("\n"));
   await expect.poll(() => page.locator("video[aria-label='Your camera']").evaluate((el: HTMLVideoElement) => el.videoWidth)).toBeGreaterThan(0);
 
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await expect(page.getByTestId("question")).toContainText("part 1");
 
   await speakAnswer(page);
@@ -487,15 +519,13 @@ test("the camera and mic toggles change the live tracks", async ({ page }) => {
   await page.getByRole("button", { name: "Camera on" }).click();
   await expect(page.getByText("Camera off", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Mic on" }).click();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await expect(page.getByRole("button", { name: "Start answer" })).toBeDisabled();
 });
 
 test("reloading mid-interview resumes the same question", async ({ page }) => {
   await startInterview(page, "QA Engineer");
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await page.reload();
   await page.getByRole("button", { name: "Resume interview" }).click();
   await waitForTurn(page);
@@ -504,24 +534,17 @@ test("reloading mid-interview resumes the same question", async ({ page }) => {
 
 test("ending early scores only the questions reached", async ({ page }) => {
   await startInterview(page, "Product Manager");
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await page.getByRole("button", { name: "Type instead" }).click();
-  await page.getByLabel("Your answer").fill("A typed answer about a hard problem.");
-  await page.getByRole("button", { name: "Send answer" }).click();
-  await waitForTurn(page);
-  await page.getByRole("button", { name: "End early" }).click();
-  await page.getByRole("button", { name: "End interview" }).click();
+  await submitTypedAnswer(page, "A typed answer about a hard problem.");
+  await endInterview(page);
   await page.waitForURL(/\/report\//);
   await expect(page.getByText("Scored on the 1 of 3 questions you reached.")).toBeVisible();
   await expect(page.getByText("Not reached").first()).toBeVisible();
 });
 
 test("reload restores unsent text and code for the current question", async ({ page }) => {
-  await startInterview(page);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
-  await page.getByRole("button", { name: "Type instead" }).click();
+  await openTypedInterview(page);
   await page.getByLabel("Your answer", { exact: true }).fill("My first unsent answer.");
   await page.reload();
   await page.getByRole("button", { name: "Resume interview" }).click();
@@ -550,10 +573,7 @@ test("reload restores unsent text and code for the current question", async ({ p
 });
 
 test("blank typed answers stay editable without entering transcript review", async ({ page }) => {
-  await startInterview(page);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
-  await page.getByRole("button", { name: "Type instead" }).click();
+  await openTypedInterview(page);
   await page.getByLabel("Your answer", { exact: true }).fill("   ");
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "There is no answer" })).toBeVisible();
@@ -570,8 +590,7 @@ test("blocked devices still allow a typed interview", async ({ page }) => {
   });
   await startInterview(page, "Data Scientist");
   await expect(page.getByText(/access is blocked/)).toBeVisible();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await expect(page.getByRole("button", { name: "Start answer" })).toBeDisabled();
   await page.getByRole("button", { name: "Type instead" }).click();
   await page.getByLabel("Your answer").fill("Typing works.");
@@ -594,8 +613,7 @@ test("a missing key points to Settings", async ({ page }) => {
 test("a failed interviewer reply can be retried or passed", async ({ page }) => {
   await page.route("**/api/turn", (route) => route.fulfill({ status: 502, json: { code: "upstream", message: "The AI service did not respond. Try again." } }));
   await startInterview(page, "Sales Representative");
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await page.getByRole("button", { name: "Type instead" }).click();
   await page.getByLabel("Your answer").fill("An answer that needs a reply.");
   await page.getByRole("button", { name: "Send answer" }).click();
@@ -613,8 +631,7 @@ test("a silent recording is stopped before it reaches the AI", async ({ page }) 
     if (/api\/(transcribe|turn)/.test(request.url())) aiCalls.push(request.url());
   });
   await startInterview(page, "Tech Lead");
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await page.getByRole("button", { name: "Start answer" }).click();
   await page.waitForTimeout(2000);
   await page.getByRole("button", { name: "Stop answer" }).click();
@@ -632,8 +649,7 @@ test("skipping moves on without asking the AI to reply", async ({ page }) => {
     if (request.url().includes("/api/turn")) turnCalls.push(request.url());
   });
   await startInterview(page, "Support Lead");
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await page.getByRole("button", { name: "Skip" }).click();
   await waitForTurn(page);
   await expect(page.getByTestId("question")).toContainText("reverses a string");
@@ -699,9 +715,7 @@ test("a visitor's key is sent as a header and data can be wiped", async ({ page 
   expect((await request).headers()["x-groq-key"]).toBe("gsk_visitor");
   await page.waitForURL(/\/interview/);
 
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "Delete all my data" }).click();
-  await page.getByRole("button", { name: "Delete everything" }).click();
+  await deleteLocalPracticeData(page);
   await expect(page.getByText("All interviews, recordings and courses were deleted.")).toBeVisible();
   await expect(page.getByLabel("Groq API key")).toHaveValue("");
   expect(await page.evaluate(() => [localStorage.getItem("hotseat.settings"), sessionStorage.getItem("hotseat.setup")])).toEqual([null, null]);
@@ -746,10 +760,7 @@ test("personal Gemini imports a key, tests the connection and uses only text for
   expect((await plan).headers()["x-gemini-key"]).toBe("AIzaExample");
   expect((await plan).headers()["x-groq-key"]).toBeUndefined();
   expect((await plan).postData()).not.toContain("AIzaExample");
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
-  await speakAnswer(page);
-  await expect(page.getByRole("button", { name: "Retry transcription" })).toHaveCount(0);
+  await speakWithoutServerTranscription(page);
   expect(uploads).toBe(0);
   await page.goto("/settings");
   await expect(input).toHaveValue("AIzaExample");
@@ -840,14 +851,10 @@ test("the top bar fits a 320px phone", async ({ page }) => {
 
 async function reachReport(page: Page, role: string) {
   await startInterview(page, role);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await page.getByRole("button", { name: "Type instead" }).click();
-  await page.getByLabel("Your answer").fill("A typed answer.");
-  await page.getByRole("button", { name: "Send answer" }).click();
-  await waitForTurn(page);
-  await page.getByRole("button", { name: "End early" }).click();
-  await page.getByRole("button", { name: "End interview" }).click();
+  await submitTypedAnswer(page, "A typed answer.");
+  await endInterview(page);
   await page.waitForURL(/\/report\//);
   await expect(page.getByTestId("overall")).toBeVisible({ timeout: 15_000 });
 }
@@ -867,15 +874,13 @@ test("storage failures allow retry without losing answers or regenerating a repo
   let reports = 0;
   page.on("request", (request) => { if (request.url().endsWith("/api/report")) reports++; });
   await startInterview(page);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await page.getByRole("button", { name: "Type instead" }).click();
   await page.getByLabel("Your answer").fill("We fixed the queue and reduced latency.");
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(page.getByTestId("question")).toContainText("measurable result");
   await waitForTurn(page);
-  await page.getByRole("button", { name: "End early" }).click();
-  await page.getByRole("button", { name: "End interview" }).click();
+  await endInterview(page);
   await page.getByRole("button", { name: "Retry saving interview" }).click({ timeout: 5000 });
   await expect(page.getByTestId("overall")).toBeVisible();
   await expect(page.getByRole("button", { name: "Download report" })).toBeVisible();
@@ -936,8 +941,7 @@ test("history compares scored answers for a skill across interviews", async ({ p
   expect((await plan).postDataJSON().config).toMatchObject({
     focusSkill: "Problem solving", company: "Stripe", questionCount: 3, companyContext: expect.stringContaining("Merchants"),
   });
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await expect(page.getByTestId("question")).toContainText("Problem solving at Stripe");
 });
 
@@ -959,14 +963,11 @@ test("twenty questions work from AI planning through report generation", async (
 });
 
 test("new interviews default to 15 questions with a one-minute opening and closing Q&A", async ({ page }) => {
-  await page.goto("/setup");
-  await page.getByText("Guided practice", { exact: true }).click();
-  await page.getByLabel("Role you are applying for").fill("Data Analyst");
+  await openGuidedSetup(page, "Data Analyst");
   await expect(page.getByRole("radio", { name: "15", exact: true })).toBeChecked();
   await page.getByRole("button", { name: "Start interview" }).click();
   await expect(page.getByRole("checkbox", { name: /Full interview/ })).toBeChecked();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await expect(page.getByTestId("question")).toContainText("yourself");
   await page.getByLabel("Your introduction", { exact: true }).fill("I reconcile monthly reports.");
   await page.getByRole("button", { name: "Send introduction" }).click();
@@ -978,19 +979,15 @@ test("new interviews default to 15 questions with a one-minute opening and closi
 });
 
 test("full interview includes a private opening, closing questions and a separate score", async ({ page }) => {
-  const posts: string[] = [];
-  page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/api/")) posts.push(r.url()); });
-  await page.goto("/setup");
-  await page.getByText("Guided practice", { exact: true }).click();
-  await page.getByLabel("Role you are applying for").fill("Data Analyst");
+  const posts = collectApiPosts(page);
+  await openGuidedSetup(page, "Data Analyst");
   await page.getByText("Easy", { exact: true }).click();
   await page.getByText("3", { exact: true }).click();
   await page.getByRole("button", { name: "Start interview" }).click();
   const full = page.getByRole("checkbox", { name: /Full interview/ });
   await expect(full).toBeVisible();
   await full.check();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await beginInterview(page);
   await expect(page.getByTestId("question")).toContainText(/yourself/);
   await expect(page.getByRole("button", { name: /Show hint/ })).toHaveCount(0);
   await page.getByLabel("Your introduction", { exact: true }).fill("I built a revenue report for 30 stores.");
@@ -1048,24 +1045,17 @@ test("Bar raiser opens with a cross-region billing decision in guided practice",
   await page.getByText("Guided practice", { exact: true }).click();
   await page.getByLabel("Role you are applying for").fill("Backend Engineer");
   await page.getByText("Bar raiser", { exact: true }).click();
-  await page.getByText("5", { exact: true }).click();
-  await page.getByRole("button", { name: "Start interview" }).click();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await startFiveQuestionInterview(page);
+  await beginInterview(page);
   await expect(page.getByTestId("question")).toContainText(/regions/i);
 });
 
 test("guided candidates can ask Maya for facts, keep a draft and get a relevant follow-up", async ({ page }) => {
-  const posts: string[] = [];
-  page.on("request", (r) => { if (r.method() === "POST" && r.url().includes("/api/")) posts.push(r.url()); });
-  await page.goto("/setup");
-  await page.getByText("Guided practice", { exact: true }).click();
-  await page.getByLabel("Role you are applying for").fill("Data Analyst");
+  const posts = collectApiPosts(page);
+  await openGuidedSetup(page, "Data Analyst");
   await page.getByText("Friendly", { exact: true }).click();
-  await page.getByText("5", { exact: true }).click();
-  await page.getByRole("button", { name: "Start interview" }).click();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await startFiveQuestionInterview(page);
+  await beginInterview(page);
   const draft = page.getByLabel("Your answer", { exact: true });
   await draft.fill("I would check refunds for each account.");
   await page.getByRole("button", { name: "Ask Maya" }).click();
@@ -1087,8 +1077,7 @@ test("guided candidates can ask Maya for facts, keep a draft and get a relevant 
 });
 
 test("guided practice runs through review, export and retry without AI calls or devices", async ({ page }) => {
-  const posts: string[] = [];
-  page.on("request", (request) => { if (request.method() === "POST" && request.url().includes("/api/")) posts.push(request.url()); });
+  const posts = collectApiPosts(page);
   await page.route("**/api/health", (route) => route.fulfill({ json: { serverKey: false, transcription: false } }));
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
@@ -1105,17 +1094,14 @@ test("guided practice runs through review, export and retry without AI calls or 
   await page.getByLabel("Company (optional)").fill("Example Co");
   await page.getByLabel("Practice scenario").fill("How can we improve retention?");
   await page.getByLabel("Focus skill (optional)").fill("Measurement");
-  await page.getByText("5", { exact: true }).click();
-  await page.getByRole("button", { name: "Start interview" }).click();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await startFiveQuestionInterview(page);
+  await beginInterview(page);
   await expect(page.getByText(/Here is your practice scenario/).first()).toBeVisible();
   await page.getByLabel("Your answer").fill("Private text 123");
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(page.getByTestId("question")).toContainText("alternative");
   await waitForTurn(page);
-  await page.getByRole("button", { name: "End early" }).click();
-  await page.getByRole("button", { name: "End interview" }).click();
+  await endInterview(page);
   const save = page.getByRole("button", { name: "Save self-assessment" });
   await expect(save).toBeDisabled();
   await page.reload();
@@ -1145,33 +1131,18 @@ test("guided practice runs through review, export and retry without AI calls or 
 
 test("keyless voice rehearsal uses browser captions and recordings can be removed independently", async ({ page }) => {
   await fakeMic(page, 0.3);
-  const posts: string[] = [];
-  page.on("request", (request) => { if (request.method() === "POST" && request.url().includes("/api/")) posts.push(request.url()); });
-  await page.addInitScript(() => {
-    class Captions {
-      onresult?: (event: unknown) => void;
-      start() {
-        this.onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: "I compared the sales and finance reports." } }] });
-      }
-      stop() {}
-    }
-    Object.defineProperty(window, "SpeechRecognition", { value: Captions });
-  });
-  await page.goto("/setup");
-  await page.getByText("Guided practice", { exact: true }).click();
-  await page.getByLabel("Role you are applying for").fill("Data Analyst");
+  const posts = collectApiPosts(page);
+  await installCaptions(page, "I compared the sales and finance reports.");
+  await openGuidedSetup(page, "Data Analyst");
   await page.getByText("Microphone only", { exact: true }).click();
-  await page.getByText("5", { exact: true }).click();
-  await page.getByRole("button", { name: "Start interview" }).click();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await startFiveQuestionInterview(page);
+  await beginInterview(page);
   await expect(page.getByTestId("subtitle")).toContainText("monthly revenue");
   await speakAnswer(page);
   await expect(page.getByLabel(/as transcribed/)).toHaveValue("I compared the sales and finance reports.");
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(page.getByText("Follow-up question", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "End early" }).click();
-  await page.getByRole("button", { name: "End interview" }).click();
+  await endInterview(page);
   await page.getByLabel("I explained my reasoning.").check();
   await page.getByRole("button", { name: "Save self-assessment" }).click();
   await expect(page.getByRole("link", { name: "Download recording" })).toBeVisible();
@@ -1194,17 +1165,14 @@ test("a text-only model hides recording controls and supports report downloads",
   await expect(page.getByText(/model running on the Hotseat server/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Test mic and camera" })).toHaveCount(0);
   await page.getByLabel("Role you are applying for").fill("Platform Engineer");
-  await page.getByText("5", { exact: true }).click();
-  await page.getByRole("button", { name: "Start interview" }).click();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await startFiveQuestionInterview(page);
+  await beginInterview(page);
   await expect(page.getByLabel("Your answer")).toBeEditable();
   await page.getByLabel("Your answer").fill("We measured queue depth.");
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(page.getByTestId("question")).toHaveText("What was the measurable result?");
   await waitForTurn(page);
-  await page.getByRole("button", { name: "End early" }).click();
-  await page.getByRole("button", { name: "End interview" }).click();
+  await endInterview(page);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download report" }).click();
   const file = await download;
@@ -1226,10 +1194,8 @@ test("opt-in practice activity records a tab switch locally", async ({ page }) =
   await page.goto("/setup");
   await page.getByLabel("Role you are applying for").fill("Data Analyst");
   await page.getByLabel("Track practice activity").check();
-  await page.getByText("5", { exact: true }).click();
-  await page.getByRole("button", { name: "Start interview" }).click();
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
+  await startFiveQuestionInterview(page);
+  await beginInterview(page);
   await page.evaluate(() => window.dispatchEvent(new Event("simulate-tab-switch")));
   await expect(page.getByTestId("practice-activity")).toContainText("Interview tab left");
   await page.getByRole("button", { name: "Type instead" }).click();
@@ -1312,10 +1278,7 @@ for (const [provider, label, key, wrong] of [
     expect(request.headers()[`x-${provider}-key`]).toBe(key);
     expect(Object.keys(request.headers()).filter((name) => name.endsWith("-key"))).toEqual([`x-${provider}-key`]);
     expect(request.postData()).not.toContain(key);
-    await page.getByRole("button", { name: "Begin interview" }).click();
-    await waitForTurn(page);
-    await speakAnswer(page);
-    await expect(page.getByRole("button", { name: "Retry transcription" })).toHaveCount(0);
+    await speakWithoutServerTranscription(page);
     expect(uploads).toBe(0);
     await page.goto("/settings");
     await picker.selectOption("groq");
