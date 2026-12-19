@@ -1,3 +1,4 @@
+import { deleteLocalPracticeData } from "./practice-actions";
 import { expect, test } from "./silent";
 import type { Page } from "./silent";
 
@@ -154,17 +155,25 @@ test("reloading mid-interview resumes the same question", async ({ page }) => {
   await expect(page.getByTestId("question")).toContainText("part 1");
 });
 
-test("ending early scores only the questions reached", async ({ page }) => {
-  await startInterview(page, "Product Manager");
+async function beginTypedAnswer(page: Page) {
   await page.getByRole("button", { name: "Begin interview" }).click();
   await waitForTurn(page);
   await page.getByRole("button", { name: "Type instead" }).click();
-  await page.getByLabel("Your answer").fill("A typed answer about a hard problem.");
+}
+
+async function submitAndEndInterview(page: Page, answer: string) {
+  await page.getByLabel("Your answer").fill(answer);
   await page.getByRole("button", { name: "Send answer" }).click();
   await waitForTurn(page);
   await page.getByRole("button", { name: "End early" }).click();
   await page.getByRole("button", { name: "End interview" }).click();
   await page.waitForURL(/\/report\//);
+}
+
+test("ending early scores only the questions reached", async ({ page }) => {
+  await startInterview(page, "Product Manager");
+  await beginTypedAnswer(page);
+  await submitAndEndInterview(page, "A typed answer about a hard problem.");
   await expect(page.getByText("Scored on the 1 of 3 questions you reached.")).toBeVisible();
   await expect(page.getByText("Not reached").first()).toBeVisible();
 });
@@ -199,9 +208,7 @@ test("a missing key points to Settings", async ({ page }) => {
 test("a failed interviewer reply can be retried or passed", async ({ page }) => {
   await page.route("**/api/turn", (route) => route.fulfill({ status: 502, json: { code: "upstream", message: "The AI service did not respond. Try again." } }));
   await startInterview(page, "Sales Representative");
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
-  await page.getByRole("button", { name: "Type instead" }).click();
+  await beginTypedAnswer(page);
   await page.getByLabel("Your answer").fill("An answer that needs a reply.");
   await page.getByRole("button", { name: "Send answer" }).click();
   await expect(page.locator(".notice[role=alert]")).toContainText("did not respond");
@@ -299,9 +306,7 @@ test("a visitor's key is sent as a header and data can be wiped", async ({ page 
   expect((await request).headers()["x-groq-key"]).toBe("gsk_visitor");
   await page.waitForURL(/\/interview/);
 
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "Delete all my data" }).click();
-  await page.getByRole("button", { name: "Delete everything" }).click();
+  await deleteLocalPracticeData(page);
   await expect(page.getByText("All interviews, recordings and courses were deleted.")).toBeVisible();
   await page.goto("/history");
   await expect(page.getByText("No interviews yet")).toBeVisible();
@@ -326,15 +331,8 @@ test("the top bar fits a 320px phone", async ({ page }) => {
 
 async function reachReport(page: Page, role: string) {
   await startInterview(page, role);
-  await page.getByRole("button", { name: "Begin interview" }).click();
-  await waitForTurn(page);
-  await page.getByRole("button", { name: "Type instead" }).click();
-  await page.getByLabel("Your answer").fill("A typed answer.");
-  await page.getByRole("button", { name: "Send answer" }).click();
-  await waitForTurn(page);
-  await page.getByRole("button", { name: "End early" }).click();
-  await page.getByRole("button", { name: "End interview" }).click();
-  await page.waitForURL(/\/report\//);
+  await beginTypedAnswer(page);
+  await submitAndEndInterview(page, "A typed answer.");
   await expect(page.getByTestId("overall")).toBeVisible({ timeout: 15_000 });
 }
 
