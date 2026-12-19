@@ -1,3 +1,4 @@
+import { deleteLocalPracticeData } from "./practice-actions";
 import { expect, test } from "./silent";
 import type { Page } from "./silent";
 
@@ -212,9 +213,7 @@ test("a course can be deleted and is removed by the data wipe", async ({ page })
   await expect(page.getByRole("heading", { name: "Your courses" })).toHaveCount(0);
 
   await buildCourse(page);
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "Delete all my data" }).click();
-  await page.getByRole("button", { name: "Delete everything" }).click();
+  await deleteLocalPracticeData(page);
   await expect(page.getByText("All interviews, recordings and courses were deleted.")).toBeVisible();
   await page.goto("/learn");
   await expect(page.getByRole("heading", { name: "Your courses" })).toHaveCount(0);
