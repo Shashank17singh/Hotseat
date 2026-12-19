@@ -6,13 +6,20 @@ export const reply = (status: number, data: object = {}) => Response.json(data, 
   status, headers: { "Cache-Control": "private, no-store" },
 });
 
-export function protectedRpc(request: Request, operation: "hotseat_dashboard" | "hotseat_recovery") {
+export function privateRpcRequest(request: Request) {
   const url = process.env.HOTSEAT_SUPABASE_URL;
   const key = process.env.HOTSEAT_SUPABASE_KEY;
   const secret = process.env.HOTSEAT_SYNC_GATEWAY;
   if (!url || !key || !secret) return reply(503);
   if (request.headers.get("sec-fetch-site") === "cross-site" ||
       !request.headers.get("content-type")?.startsWith("application/json")) return reply(403);
+  return { url, key, secret };
+}
+
+export function protectedRpc(request: Request, operation: "hotseat_dashboard" | "hotseat_recovery") {
+  const context = privateRpcRequest(request);
+  if (context instanceof Response) return context;
+  const { url, key, secret } = context;
   const limit = operation === "hotseat_dashboard" ? 256 : 135000;
   if (Number(request.headers.get("content-length")) > limit) return reply(413);
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
