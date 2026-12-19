@@ -1,3 +1,4 @@
+import { deleteLocalPracticeData } from "./practice-actions";
 import { test, expect, type Page } from "@playwright/test";
 
 async function openLobby(page: Page) {
@@ -37,9 +38,7 @@ test("Maya downloads before the interview, plays real audio without device voice
   await page.reload();
   await expect(ready).toBeVisible({ timeout: 30_000 });
   expect(files).toHaveLength(4);
-  await page.goto("/settings");
-  await page.getByRole("button", { name: "Delete all my data" }).click();
-  await page.getByRole("button", { name: "Delete everything" }).click();
+  await deleteLocalPracticeData(page);
   await expect(page.getByText(/Settings, saved API key and setup draft cleared/)).toBeVisible();
   expect(await page.evaluate(() => caches.has("hotseat-voice-v1"))).toBe(false);
 });
