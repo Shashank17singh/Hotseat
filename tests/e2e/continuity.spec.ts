@@ -1,3 +1,4 @@
+import { openSavedRetry } from "./practice-actions";
 import { expect, test, type Page } from "./silent";
 import { readFile } from "node:fs/promises";
 import JSZip from "jszip";
@@ -84,10 +85,7 @@ test("encrypted reviews reach another opted-in browser without a full report or 
     await page.goto("/practice");
     await button(page,"Start placement interview").click();
     await button(page,"Begin interview").click();
-    await button(page,"Bookmark").click();
-    await expect(button(page,"Bookmarked")).toBeVisible();
-    await page.goto("/practice?mode=review&filter=saved");
-    await page.getByText("Retry",{exact:true}).click();
+    await openSavedRetry(page);
     await page.locator("#code").fill("// private retry");
     await button(page,"Review new answer").click();
     await button(page,"Save retry").click();
