@@ -26,13 +26,17 @@ async function begin(p:Page) {
   await expect(p.locator("#code")).toBeVisible();
 }
 
-test("partial attempts stay out of readiness and skips lead to the correct exercise",async({page})=>{
+async function completeStrictPlacement(page: Page) {
   await silent(page);
   await placement(page);
   await page.getByLabel(/Strict simulation/).check();
   await begin(page);
   await page.locator("#code").fill(pair);
   await finish(page);
+}
+
+test("partial attempts stay out of readiness and skips lead to the correct exercise",async({page})=>{
+  await completeStrictPlacement(page);
   await expect(page.getByTestId("overall")).toHaveText("7");
   await expect(page.getByText(/Lowest assessed skill/)).toContainText("SQL · 0/100");
   await placement(page);
@@ -114,9 +118,7 @@ test("project deep dive keeps project details and asks about the result instead 
 });
 
 test("changing plan length preserves matching tasks and edits from two tabs",async({page,context})=>{
-  await silent(page);await placement(page);
-  await page.getByLabel(/Strict simulation/).check();
-  await begin(page);await page.locator("#code").fill(pair);await finish(page);
+  await completeStrictPlacement(page);
   await page.goto("/history");
   await page.locator(".ready-week summary").click();
   await page.getByLabel("Plan length").selectOption("30");
