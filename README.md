@@ -14,6 +14,12 @@ An early finish leaves unreached questions out of your score. A deliberate skip 
 
 ---
 
+## Verified scope and validation
+
+- **Functional / data scope:** The [company tracks](lib/rounds.ts) define **7 company-specific tracks and 84 original scenarios** (12 each), plus general practice. [Placement rounds](lib/placement.ts) support a standard **15-question** round; [catalogue](lib/catalog.ts) provides configurable lengths. Scenarios are practice content, not employer questions.
+- **Automated validation:** 348 Vitest unit tests and 122 Playwright browser tests passed in the same CI run ([GitHub Actions run, 2026-12-24](https://github.com/Shashank17singh/Hotseat/actions/runs/51572570853), commit `21b128a`). No measured statement or branch coverage percentage was verified.
+- **Measurement limits:** Tests validate workflows, not hiring outcomes or rating accuracy. User Resume files are not a bundled dataset; no measured production latency or concurrent-user capacity is claimed.
+
 ## Overview
 
 Hotseat is a mock interview you take out loud. Upload a resume, pick a role and difficulty, and an AI interviewer asks questions, listens to your answers, and follows up on what you said. At the end you get a scored report with written feedback, a stronger version of each answer, and measured delivery metrics including pace and filler word counts.
