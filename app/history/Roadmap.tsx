@@ -18,7 +18,11 @@ export function Roadmap({scope,skills,href}:{scope:string;skills:{label:string}[
     if (current) setPlan(current);
   }),[key]);
   function update(change:(before:Plan)=>Plan) {
+    let pending = true;
     function commit() {
+      if (!pending) return;
+      pending = false;
+      window.removeEventListener("pagehide",commit);
       const before = readAnswerDraft(key,plan);
       const next = change(before);
       setSaved(writeAnswerDraft(key,next));
@@ -26,8 +30,11 @@ export function Roadmap({scope,skills,href}:{scope:string;skills:{label:string}[
     }
     // Serialise concurrent tabs and apply only the checkbox changed here.
     setPlan(change);
-    if (navigator.locks) void navigator.locks.request("hotseat/"+key,commit).catch(()=>setSaved(false));
-    else commit();
+    if (!navigator.locks) return commit();
+    // Navigation cancels queued Web Locks. Flush a pending edit against
+    // the latest local copy before the document is discarded or suspended.
+    window.addEventListener("pagehide",commit,{once:true});
+    void navigator.locks.request("hotseat/"+key,commit).catch(commit);
   }
   function resize(days:number) {
     update(before=>{
