@@ -4,13 +4,17 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { DIFFICULTIES, INTERVIEW_TYPES, SENIORITIES, labelOf } from "@/lib/catalog";
 import { tracks, type Track } from "@/lib/rounds";
+import {panels} from "@/lib/studio";
+import { Radar } from "./Preparation";
 import { Roadmap } from "./Roadmap";
 import { readiness } from "@/lib/readiness";
 import type { InterviewSummary, Summary } from "@/lib/summaries";
 import type { Session } from "@/lib/types";
 
 function format(row:InterviewSummary) {
-  const mode = row.project ? "Project deep dive" : row.defence ? "Resume defence" : row.mix ? "Custom · "+row.coverage?.total+" questions" :
+  const [js,sql,...indexes]=row.mix?.split(",").map(Number)??[];
+  const parts=[js&&js+" JS",sql&&sql+" SQL",...(row.topics??indexes.map(n=>"Topic "+(n-1)))].filter(Boolean);
+  const mode = row.panel?panels[row.panel]:row.project ? "Project deep dive" : row.defence ? "Resume defence" : row.mix ? "Custom · "+parts.join(" + ") :
     row.config.placement ? "Placement" : labelOf(INTERVIEW_TYPES,row.config.type);
   return mode+(row.strict?" · Strict":"")+(row.minutes?" · "+row.minutes+" min":"");
 }
@@ -69,7 +73,8 @@ export function Readiness({ sessions, synced }: { sessions: Session[]; synced: S
       <p className="field__help">Up to five fully scored rounds, newest first. Topic averages use the skill scores in these rounds.</p>
       {group.recent.map(r=><p key={r.id}>{new Date(r.date).toLocaleDateString()} · {r.overall}/100
         {r.coverage && " · "+r.coverage.answered+" of "+r.coverage.total+" answered"}</p>)}
-      {group.axes.map(axis=><div className="topic-meter" key={axis.label}><div><span>{axis.label}</span><strong>{axis.value}/100</strong></div>
+      <Radar axes={group.axes}/>
+      {group.axes.map((axis,i)=><div className="topic-meter" key={axis.label}><div><span>{group.axes.length>=3?(i+1)+". ":""}{axis.label}</span><strong>{axis.value}/100</strong></div>
         <meter min={0} max={100} value={axis.value} aria-label={axis.label}/></div>)}
     </details>}
     {focus ? <div className="ready-focus">

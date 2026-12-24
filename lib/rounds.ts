@@ -8,10 +8,40 @@ export const tracks = {
   infosys: ["Infosys", "Algorithms, object design and APIs", 2],
   wipro: ["Wipro", "Testing, support and release quality", 0],
   accenture: ["Accenture", "Cloud migration, integration and clients", 1],
+  cognizant: ["Cognizant", "Application support, data and automation", 2],
+  capgemini: ["Capgemini", "Software delivery, APIs and testing", 1],
 } as const;
 export type Track = keyof typeof tracks;
 type Scenario = [string, string, string, string];
 const sets: Record<Exclude<Track, "general">, Scenario[]> = {
+  cognizant: [
+    ["Automation","A nightly job imports a file twice. How would you make a restart safe?","Consider an import identifier.","I made replays idempotent."],
+    ["Testing","A customer imports a CSV from Excel. Which three cases would you test first?","Think of quoting, encodings and empty fields.","I covered malformed and valid rows."],
+    ["Cloud computing","Your function works locally but times out in the cloud. Which measurements would you collect?","Separate start-up time from downstream latency.","I isolated the slow step."],
+    ["Support","Users see yesterday’s balance after a successful payment. What would you check and communicate?","Consider cache invalidation and read replicas.","I protected users against a second payment."],
+    ["SQL","You need the most recent invoice per client. How would you handle tied timestamps?","Choose a deterministic second key.","I used a stable ranking."],
+    ["Programming","Two workers claim the same job. How would you ensure only one proceeds?","Consider an atomic state transition.","I explained the competing updates."],
+    ["Monitoring","A service fails only at month end. How would you reproduce the conditions?","Look at data volume and scheduled work.","I proposed a realistic load test."],
+    ["Delivery","A report column changes format. How do you find and protect its consumers?","Map dependencies and plan a transition.","I identified a compatibility check."],
+    ["Networking","Only remote employees experience slow downloads. How would you isolate the cause?","Compare routes across locations.","I separated client and server delay."],
+    ["Integration","An upstream service starts omitting optional values. What changes would you make?","Consider explicit defaults.","I separated missing data from zero."],
+    ["Analytics","A dashboard total differs from a finance export. How would you reconcile them?","Trace one transaction end to end.","I checked date ranges and filters."],
+    ["Incident response","A queue grows after an update. How would you reduce the backlog safely?","Consider downstream capacity.","I identified a recovery metric."],
+  ],
+  capgemini: [
+    ["Object-oriented design","How would you add a new shipping carrier without changing every checkout path?","Consider an adapter.","I named a stable contract."],
+    ["Integration","A partner sends currency values as strings. How do you validate them?","Consider decimal precision and locale.","I defined a validation boundary."],
+    ["Testing","How would you test a cancellation near the refund deadline?","Check both sides of the boundary.","I accounted for time zones."],
+    ["Delivery","An urgent release has one failing test. What information would guide your decision?","Describe impact and rollback.","I named a release criterion."],
+    ["Algorithms","How would you detect duplicate invoice IDs in a file larger than memory?","Consider sorting or partitioning.","I explained memory limits."],
+    ["SQL","A join drops customers who have no tickets. How would you keep them in the result?","Consider where filters run.","I handled nulls and zero counts."],
+    ["Cloud computing","How would you move a reporting workload without losing its scheduled runs?","Plan the cutover and a fallback.","I checked for missing and duplicate runs."],
+    ["Communication","A client wants a fixed date before defining acceptance criteria. How would you respond?","Identify assumptions and risks.","I proposed a verifiable milestone."],
+    ["Programming","An API accepts the same booking twice. How would you change its request contract?","Consider retry identifiers.","I explained what happens on a replay."],
+    ["Testing","How do you test a search feature when the upstream index refreshes asynchronously?","Avoid a fixed sleep.","I chose a bounded wait and a failure signal."],
+    ["Release quality","What would you measure during a gradual rollout of a faster checkout?","Compare errors and latency by version.","I defined a stop condition."],
+    ["Support","A new version works for all but one client. How would you investigate?","Compare configuration and inputs.","I described a reproducible case."],
+  ],
   hcltech: [
     ["Networking", "A site opens by IP address but fails by name on the office network. What would you check first?", "Compare name resolution inside and outside the office.", "I explained DNS resolution and a test that isolates it."],
     ["Virtualisation", "A virtual machine is running slowly while its host looks healthy. How would you investigate?", "Compare guest CPU, memory pressure and disk latency.", "I distinguished guest and host metrics."],

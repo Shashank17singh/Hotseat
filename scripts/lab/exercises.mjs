@@ -30,7 +30,7 @@ export const javascript = [
   ["array","mode","Most frequent value","Hashing","Return the most frequent value. Break ties with the smallest value. Return 0 for empty input.","Count first and compare candidate frequencies.",x=>{const n=v=>x.filter(w=>v===w).length;return [...x].sort((a,b)=>n(b)-n(a)||a-b)[0]??0}],
   ["array","equalpairs","Equal pairs","Hashing","Count index pairs i < j with equal values.","Each value adds its previous count to the answer.",x=>x.reduce((s,v,i)=>s+x.slice(i+1).filter(w=>w===v).length,0)],
   ["array","missing","Smallest missing positive","Hashing","Return the smallest positive integer absent from the array.","Look for the first gap starting at one.",x=>{let i=1;while(x.includes(i))i++;return i}],
-  ["array","consecutive","Consecutive values","Hashing","Return the longest sequence of consecutive distinct integers, ignoring original order.","A sequence starts when the previous integer is absent.",x=>Math.max(0,...x.map(v=>{let i=v;while(x.includes(i))i++;return i-v}))],
+  ["array","consecutive","Consecutive values","Hashing","Return the length of the longest sequence of consecutive distinct integers, ignoring original order.","A sequence starts when the previous integer is absent.",x=>Math.max(0,...x.map(v=>{let i=v;while(x.includes(i))i++;return i-v}))],
   ["array","triple","Best window of three","Sliding window","Return the largest sum of three consecutive elements or 0 if there are fewer than three.","Remove the outgoing value when the window advances.",x=>x.length<3?0:Math.max(...x.slice(2).map((v,i)=>v+x[i]+x[i+1]))],
   ["text","vowels","Count vowels","Strings","Count occurrences of a, e, i, o and u in either case.","Normalise the case before testing membership.",x=>(x.match(/[aeiou]/gi)??[]).length],
   ["text","palindrome","Phrase palindrome","Two pointers","Return 1 if the text is a palindrome after ignoring spaces and case, otherwise 0. Empty text qualifies.","Compare the ends of the cleaned text.",x=>{const t=x.replaceAll(" ","").toLowerCase();return +(t===[...t].reverse().join(""))}],
@@ -63,11 +63,25 @@ samples.number.push(64,6,25,2,101,729);
 samples.text.push("ababa","Zoo Z","abcabc","abba");
 samples.array.push([2,1,2,1,2],[0,1,0,3],[-3,0,3,0],[7,4,2,1]);
 
+// Challenge the common no-match result with positive examples and boundary cases.
+export const probes = {
+  powtwo:[4,8,16,32,128,256,512,1024],
+  prime:[3,5,11,13,17,37],
+  balanceidx:[[1,2,1],[0,0,0],[4,-4,2],[3,2,1,2],[2,3,2],[-7,1,5,2,-4,3,0]],
+  majority:[[0,0,-1],[1,4,4,4],[2,-3,-3],[-1,2,-1],[7,8,7],[3,3,1,1,3]],
+  spaces:["b a c","  ","z "," a "],
+  zerosum:[[1,-1],[0,0],[1,2,-3]],
+  palindrome:["ab","aabb","Hi hI!"],
+};
 const schema = "CREATE TABLE customers(id INTEGER PRIMARY KEY, name TEXT, region TEXT);\n"+
   "CREATE TABLE orders(id INTEGER PRIMARY KEY, customer_id INTEGER, day INTEGER, amount INTEGER, status TEXT);\n";
 function shop(customers,orders) {
   return schema+"INSERT INTO customers VALUES "+customers+";"+(orders?"\nINSERT INTO orders VALUES "+orders+";":"");
 }
+probes.allpaid = [
+  shop("(1,'Kim','North')","(1,1,1,25,'paid')"),
+  shop("(4,'Mia','East'),(3,'Jay','North')","(1,4,1,20,'paid'),(2,3,2,0,'paid'),(3,3,2,7,'paid')"),
+];
 samples.shop = [
   shop("(1,'Asha','East'),(2,'Jay','West'),(3,'Dev','East'),(4,'Meera','North')",
     "(1,1,1,80,'paid'),(2,1,3,40,'paid'),(3,2,1,55,'paid'),(4,3,4,25,'open'),(5,1,4,30,'returned'),(6,2,5,90,'paid')"),

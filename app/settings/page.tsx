@@ -5,6 +5,7 @@ import { AccountPanel, SyncHealth } from "./Account";
 import { ReviewSync } from "./ReviewSync";
 import { RestoreProfile } from "./RestoreProfile";
 import { ExportProfile } from "./ExportProfile";
+import {Usage} from "./Usage";
 import { Install } from "@/components/Install";
 import { useEffect, useState } from "react";
 import { TopBar } from "@/components/TopBar";
@@ -79,8 +80,15 @@ export default function SettingsPage() {
         <AccountPanel disabled={restoring || deletion === "busy"} />
         <ProviderSettings key={deletion === "done" ? "cleared" : "active"} disabled={restoring || deletion === "busy"} />
 
+        <Usage key={deletion==="done"?"reset":"usage"}/>
         <section className="section" aria-labelledby="voice-head">
           <h2 id="voice-head">Interviewer voice</h2>
+          <label className="field">Answer language
+            <select className="input" value={settings.answerLanguage??"en"} onChange={e=>update({answerLanguage:e.target.value as Settings["answerLanguage"]})}>
+              <option value="en">English (India)</option><option value="hi">Hindi</option><option value="auto">Hinglish · auto-detect</option>
+            </select>
+          </label>
+          <p className="field__help">Maya asks in Indian English. You can type in all three languages. Live captions use Hindi for mixed answers. Where voice transcription is available, Hinglish uses automatic detection. Review the transcript before sending.</p>
           <p className="section__note"><strong>Maya · English (India)</strong> · Ahana by Mithi</p>
           <p className="field__help">Hotseat downloads the built-in voice automatically for your first sample or spoken interview. Allow about 52 MB. Your browser saves the files for later and reads the questions aloud locally. If the voice fails, Hotseat tries browser speech.</p>
           <div className="field">

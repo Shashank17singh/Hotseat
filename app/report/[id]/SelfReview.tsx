@@ -42,7 +42,7 @@ export function SelfReview({ session, onFinish }: { session: Session; onFinish: 
               {item.code && <pre className="code">{item.code}</pre>}
             </div>
           ))}
-          {tested(question.id) ? <p className="section__note">Hotseat will run your code locally with extra cases beyond the examples. Your score is the percentage of tests passed.</p> : <fieldset className="self-check">
+          {tested(question.id) ? <p className="section__note">Hotseat will run your code locally with extra cases beyond the examples. Scores use the percentage of tests passed. Repeating one output when different answers are required earns zero.</p> : <fieldset className="self-check">
             <legend>What did you cover?</legend>
             {[...question.signals, "None of these"].map((signal, i) => {
               const point = i === question.signals.length ? -1 : i;

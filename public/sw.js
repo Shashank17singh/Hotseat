@@ -1,5 +1,5 @@
 // Cache only public practice assets and explicitly requested voice runtime modules. Never store sessions, server responses or API requests.
-const nameOfCache = "hotseat-offline-v5";
+const nameOfCache = "hotseat-offline-v6";
 const paths = ["/offline.html", "/offline.js", "/offline.css", "/hotseat-192.png", "/hotseat-512.png",
   "/lab/v1/offline.js", "/lab/v1/javascript.js", "/lab/v1/sql.js", "/lab/v1/sql-wasm-browser.wasm"];
 self.addEventListener("install", (event) => {
@@ -19,6 +19,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith((async () => {
       const cache = await caches.open("hotseat-voice-v2").catch(() => null);
       if (!cache) return fetch(request);
+      if (url.pathname.startsWith("/voice/v2/")) {
+        const saved=await cache.match(request);
+        if (saved) return saved;
+      }
       try {
         const res = await fetch(request);
         if (res.ok) await cache.put(request,res.clone()).catch(() => undefined);

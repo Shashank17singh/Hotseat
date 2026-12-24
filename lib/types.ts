@@ -240,7 +240,7 @@ export type Session = {
   strict?: boolean;
   defence?: boolean;
   projectBrief?: {name:string;stack:string;feature:string};
-  practiceSetup?: {project:string; variant:number; custom?:{javascript:number; sql:number; topics:number[]}};
+  practiceSetup?: {panel?:"hr"|"manager"|"discussion"; fullBank?:boolean; project:string; variant:number; custom?:{javascript:number; sql:number; topics:number[]}};
   id: string;
   createdAt: number;
   updatedAt: number;

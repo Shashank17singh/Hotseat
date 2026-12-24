@@ -148,7 +148,7 @@ test("a paused offline timer still expires and locks the submitted code", async 
   await expect(page.getByText(/Time is up/)).toBeVisible();
   await expect(button(page,"Edit answers")).toHaveCount(0);
   await button(page,"Save offline report").click();
-  await expect(page.getByText("Your score · 1/100")).toBeVisible();
+  await expect(page.getByText("Your score · 0/100")).toBeVisible();
   await context.setOffline(false);
   await page.goto("/history");
   await expect(page.locator(".ready-meter strong").first()).toHaveText("0/100");

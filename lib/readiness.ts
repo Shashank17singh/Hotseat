@@ -18,6 +18,8 @@ export function readiness(sessions: Session[], remote: Summary[]) {
   for (const row of [...unique.values()].sort((a, b) => b.date - a.date)) {
     const c = row.config;
     const base = [labelKey(c.role), c.seniority, c.type, c.difficulty, !!c.selfReview, !!c.placement];
+    if(row.panel)base.push(row.panel);
+    if(row.topics?.length)base.push(JSON.stringify(row.topics));
     if (row.project) base.push("project");
     if (row.defence || row.strict || row.minutes || row.mix) base.push(!!row.defence,!!row.strict,String(row.minutes || 0),row.mix ?? "");
     const id = JSON.stringify(base);

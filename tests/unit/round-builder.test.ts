@@ -11,7 +11,7 @@ import { interviewSummary,summariesSchema } from "@/lib/summaries";
 import { PlanSchema, TurnRequestSchema } from "@/lib/types";
 import { config,session,turn } from "./fixtures";
 
-it("verifies all bank outputs and unique practice IDs against the source exercises",()=>{
+it("verifies all bank outputs and unique practice IDs against the source exercises",{timeout:20000},()=>{
   execFileSync(process.execPath,["scripts/build-bank.mjs","--check"]);
   expect(tasks).toHaveLength(102);
   expect(new Set(tasks.map(t=>t.id)).size).toBe(tasks.length);

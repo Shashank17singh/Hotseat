@@ -1,5 +1,6 @@
 "use client";
 
+import {templateSchema} from "./studio";
 import JSZip from "jszip";
 import { z } from "zod";
 import { restoreAnswerDrafts, validDraftKeys } from "./answer-drafts";
@@ -32,7 +33,7 @@ const session = z.object({
   id,createdAt:timestamp,updatedAt:timestamp,
   config:ConfigSchema.extend({questionCount:z.number().int().min(1).max(20)}),
   projectBrief:z.object({name:z.string().max(80),stack:z.string().max(140),feature:z.string().max(180)}).optional(),
-  practiceSetup:z.object({project:z.string().max(80),variant:z.number().int().min(0).max(100000),
+  practiceSetup:z.object({panel:z.enum(["hr","manager","discussion"]).optional(),fullBank:z.boolean().optional(),project:z.string().max(80),variant:z.number().int().min(0).max(100000),
     custom:z.object({javascript:z.number().int().min(0).max(10),sql:z.number().int().min(0).max(10),
       topics:z.array(z.number().int().min(2).max(14)).max(13)}).optional()}).optional(),
   profile:ProfileSchema.optional(),
@@ -75,6 +76,9 @@ const plan = z.object({
   done:z.array(z.number().int().min(0).max(29)).max(30),
 });
 const draft = z.union([
+  z.tuple([z.string().regex(/^template\/[\da-f-]{36}$/i),templateSchema]),
+  z.tuple([z.string().regex(/^daily\/\d{1,7}$/),z.literal(true)]),
+  z.tuple([z.literal("target-date"),z.iso.date()]),
   z.tuple([z.string().regex(/^plan\/.{1,1024}$/u),plan]),
   z.tuple([z.string().regex(/^retry\/[\w-]+:[\w-]+$/),z.object({text:answer,ticks})]),
   z.tuple([z.string().regex(/^review\/[\w-]+$/),ratings]),

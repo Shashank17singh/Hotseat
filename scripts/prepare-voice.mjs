@@ -1,4 +1,4 @@
-import { gzipSync } from "node:zlib";
+import { gzipSync, brotliCompressSync, constants } from "node:zlib";
 // Serve a pinned, integrity-checked voice from the app origin. No third party sees interview text.
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -36,11 +36,15 @@ await Promise.all(Array.from({ length: 5 }, async () => {
 
 // Ship smaller byte-identical runtimes on hosts that do not compress Wasm.
 const binaries = Object.keys(assets).filter((path) => /\.(wasm|data)$/.test(path));
-let saved = 0;
+let saved = 0, smaller=0;
 for (const path of binaries) {
   const raw = await readFile(root + "/" + path);
   const packed = gzipSync(raw, { level: 9 });
   await writeFile(root + "/" + path + ".gz", packed);
+  const br = brotliCompressSync(raw,{params:{[constants.BROTLI_PARAM_QUALITY]:9}});
+  await writeFile(root + "/" + path + ".br", br);
+  smaller+=packed.length-br.length;
   saved += raw.length - packed.length;
 }
+console.log("Brotli saves",smaller,"additional bytes versus gzip");
 console.log("Voice runtime compression saves", saved, "bytes before HTTP compression.");

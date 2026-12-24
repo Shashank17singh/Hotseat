@@ -1,3 +1,4 @@
+import {meter} from "./token-usage";
 import { ZodError } from "zod";
 import { AI_PROVIDERS, keyProblem, PROVIDER_HEADER, PROVIDER_IDS } from "../ai-access";
 import type { PersonalKey } from "../ai-access";
@@ -39,7 +40,14 @@ export function aiRoute(handler: (request: Request, context: Context) => Promise
       if (!apiKey) {
         checkRateLimit(clientIp(request), Number(process.env.RATE_LIMIT_PER_HOUR) || DEFAULT_HOURLY_LIMIT);
       }
-      return Response.json(await handler(request, { apiKey }));
+      if(!apiKey)return Response.json(await handler(request,{apiKey}));
+      return await meter.run([],async()=>{
+        const data=await handler(request,{apiKey});
+        const rows=meter.getStore();
+        const headers=new Headers({"cache-control":"no-store"});
+        if(rows?.length)headers.set("x-hotseat-usage",JSON.stringify(rows));
+        return Response.json(data,{headers});
+      });
     } catch (error) {
       if (error instanceof ApiError) {
         return Response.json(error.toBody(), { status: error.status });

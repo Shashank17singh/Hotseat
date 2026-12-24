@@ -22,6 +22,7 @@ import { guidedReport, practiceDraft } from "@/lib/practice";
 import { introTip } from "@/lib/conversation";
 import { countWords } from "@/lib/metrics";
 import type { SelfRatings } from "@/lib/practice";
+import {panels} from "@/lib/studio";
 import { reportHtml } from "@/lib/report-export";
 import { SelfReview } from "./SelfReview";
 import type { FeedbackMoment, Report, Session, Turn } from "@/lib/types";
@@ -265,10 +266,23 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
     };
   }, []);
 
-  function download(format: "html" | "json") {
+  const [pdf,setPdf]=useState<"idle"|"busy"|"error">("idle");
+  async function download(format: "html" | "json" | "pdf") {
+    if(format==="pdf"){
+      setPdf("busy");
+      try {
+        const {reportPdf}=await import("@/lib/report-pdf");
+        save(await reportPdf(session),format);
+        setPdf("idle");
+      }catch{setPdf("error");}
+      return;
+    }
     const file = format === "html"
       ? new Blob([reportHtml(session)], { type: "text/html;charset=utf-8" })
       : new Blob([JSON.stringify(session, null, 2)], { type: "application/json" });
+    save(file,format);
+  }
+  function save(file:Blob,format:string){
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = url;
@@ -284,10 +298,12 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
           <h1>{config.role}</h1>
           {config.company && <p className="page__sub">{config.company} simulation</p>}
           <p className="page__sub">
-            {session.projectBrief ? "Project deep dive" : session.defence ? "Resume defence" : session.practiceSetup?.custom ? "Custom" : config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}{session.strict && " · Strict"}, {labelOf(DIFFICULTIES, config.difficulty)}, {new Date(session.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
+            {session.practiceSetup?.panel?panels[session.practiceSetup.panel]:session.projectBrief ? "Project deep dive" : session.defence ? "Resume defence" : session.practiceSetup?.custom ? "Custom" : config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}{session.strict && " · Strict"}, {labelOf(DIFFICULTIES, config.difficulty)}, {new Date(session.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
           </p>
         </div>
         <div className="btn-row">
+          <button type="button" className="btn" disabled={pdf==="busy"} onClick={()=>void download("pdf")}>{pdf==="busy"?"Preparing PDF…":"Download PDF"}</button>
+          {pdf==="error"&&<p role="alert">PDF export failed. Use Print or save PDF.</p>}
           <button type="button" className="btn" onClick={() => window.print()}>Print or save PDF</button>
           <button type="button" className="btn" onClick={() => download("html")}>Download report</button>
           <button type="button" className="btn" onClick={() => download("json")}>Download data</button>
@@ -305,7 +321,7 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
           <p>Lowest assessed skill · <strong>{weakest.label}</strong> · {weakest.score}/100</p>
           <div className="btn-row"><SkillPractice session={session} skill={weakest.label} /></div>
         </div>}
-        <p className="field__help export-note">The HTML report includes feedback that may quote you. The JSON data file includes full answers and any saved resume profile. Neither includes recordings.</p>
+        <p className="field__help export-note">The PDF and HTML reports include feedback that may quote you. The JSON data file includes full answers and any saved resume profile. Neither includes recordings.</p>
         {reached.length < plan.questions.length && <p className="field__help" style={{ marginTop: "var(--space-xs)" }}>Scored on the {reached.length} of {plan.questions.length} questions you reached. Partial round · Excluded from readiness averages.</p>}
       </section>
 

@@ -67,10 +67,11 @@ export function defencePlan(claims:string[]): InterviewPlan {
 export function defenceReply(request:TurnRequest):TurnReply {
   const answer = request.exchange.at(-1)?.answer ?? "";
   // Prefer quantified outcomes to dates, version numbers and sample sizes.
-  const number = answer.match(/\b\d[\d,]*(?:\.\d+)?\s*(?:%|percent\b|x\b|ms\b|seconds?\b|hours?\b|minutes?\b)/i)?.[0]?.trim()
+  const number = answer.match(/\b\d[\d,]*(?:\.\d+)?\s*(?:%|percent\b|प्रतिशत|फीसदी|x\b|ms\b|seconds?\b|hours?\b|minutes?\b)/i)?.[0]?.trim()
     ?? answer.match(/\b\d[\d,]*(?:\.\d+)?\s+(?:users|records|requests|responses|examples|orders|rows)\b/i)?.[0]?.trim();
   const probe = number ? "You mentioned "+number+". How could someone independently verify that number?"
     : /\b(we|our|team)\b/i.test(answer) && !/\bI\b/i.test(answer) ? "Which specific change could you show me as your own work?"
+    : /हमने|हमारी|हमारा|हमारी टीम|\bhumne\b/i.test(answer) && !/मैंने|\bmaine\b/i.test(answer) ? "Which part of that work did you personally complete?"
     : /rubric|ranking|annotat/i.test(request.question) ? "If another reviewer disagreed, which part of the rubric would settle the decision?"
     : /index|query|database|table/i.test(answer) ? "What evidence would show this query still works as the data grows?"
     : /deploy|release|rollback/i.test(answer) ? "Which specific signal would make you roll back this release?"

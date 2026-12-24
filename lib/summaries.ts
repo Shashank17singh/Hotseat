@@ -8,6 +8,7 @@ const interview = base.extend({
   kind: z.literal("interview"),
   config: ConfigSchema.pick({ role: true, seniority: true, type: true, placement: true, difficulty: true, selfReview: true }),
   project:z.boolean().optional(),defence:z.boolean().optional(), strict:z.boolean().optional(), minutes:z.number().int().min(0).max(240).optional(),
+  panel:z.enum(["hr","manager","discussion"]).optional(),topics:z.array(z.string().max(60)).max(13).optional(),
   mix:z.string().regex(/^[\d,-]{1,80}$/).optional(),
   coverage:z.object({total:z.number().int().positive().max(20), assessed:z.number().int().min(0).max(20),
     answered:z.number().int().min(0).max(20)}).optional(),
@@ -42,6 +43,8 @@ export function interviewSummary(session: Session): InterviewSummary | undefined
   return {
     kind: "interview", id: session.id, date: session.createdAt, overall: session.report.overall,
     project:session.projectBrief?true:undefined,defence:session.defence,strict:session.strict,minutes:session.timeLimitMinutes || undefined,
+    panel:session.practiceSetup?.panel,
+    topics:mix?session.plan.questions.filter(q=>q.answerFormat!=="code").map(q=>q.competency):undefined,
     mix:mix ? [mix.javascript,mix.sql,...mix.topics].join(",") : undefined,
     coverage:{total:session.plan.questions.length,assessed:session.report.questions.filter(q=>q.assessed).length,answered:answered.size},
     config: { role, seniority, type, difficulty, selfReview: Boolean(selfReview), placement: session.config.placement },

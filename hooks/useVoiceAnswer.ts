@@ -78,7 +78,7 @@ export function useVoiceAnswer({ state, dispatch, stream, settings, beginPresenc
     setClipFailed(false);
     setCaptions("");
     setNotice(audioFallback ? "Video recording is unavailable. Your replay will use audio." : "");
-    try { captionsHandle.current = startCaptions(setCaptions); } catch { captionsHandle.current = null; }
+    try { captionsHandle.current = startCaptions(setCaptions,settings.answerLanguage); } catch { captionsHandle.current = null; }
     if (settings.cameraPresence) beginPresence();
     setRecording(true);
   }, [beginPresence, dispatch, setTyping, settings, start, stream]);
@@ -96,7 +96,7 @@ export function useVoiceAnswer({ state, dispatch, stream, settings, beginPresenc
       } else if (result.audio.size > LIMITS.audioBytes) {
         problem = "Recording too large to transcribe. Listen back and enter your answer.";
       } else {
-        const transcript = await transcribeAudio(result.audio, signal);
+        const transcript = await transcribeAudio(result.audio, signal, settings.answerLanguage);
         text = transcript.text.trim() || text;
         segments = transcript.segments?.filter((segment) => segment.start < result.seconds);
         if (!transcript.text.trim()) problem = "The transcription service returned no speech.";
@@ -119,7 +119,7 @@ export function useVoiceAnswer({ state, dispatch, stream, settings, beginPresenc
         facingRatio: result.facingRatio,
       },
     });
-  }, [dispatch, captionsOnly, reviewSeconds]);
+  }, [dispatch, captionsOnly, reviewSeconds,settings.answerLanguage]);
 
   const stopRecording = useCallback(async (automatic = false, localOnly = false) => {
     const request = new AbortController();

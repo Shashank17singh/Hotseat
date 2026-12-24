@@ -1,10 +1,43 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { voiceChunks } from "@/lib/india-voice";
+import { clearVoice, prepareVoice, primeGreeting, voiceChunks } from "@/lib/india-voice";
 import { indianEnglishVoices, speak } from "@/lib/speech";
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("interviewer voice", () => {
+  it("gives each queued phrase time to render and releases a stalled worker", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { setTimeout, clearTimeout });
+    vi.stubGlobal("AudioContext", class {});
+    const stop = vi.fn();
+    const ids: number[] = [];
+    let receive: (data: object) => void;
+    vi.stubGlobal("Worker", class {
+      onmessage?: (message: {data: object}) => void;
+      terminate = stop;
+      constructor() { receive = data => this.onmessage?.({ data }); }
+      postMessage(data: {id?: number}) {
+        if (data.id) ids.push(data.id);
+        else receive({ready: true});
+      }
+    });
+    try {
+      expect(await prepareVoice()).toBe(true);
+      primeGreeting("First phrase", 1);
+      primeGreeting("Second phrase", 1);
+      expect(ids).toHaveLength(2);
+      vi.advanceTimersByTime(45000);
+      receive!({id:ids[0], audio:new Float32Array([1]),sampleRate:24000});
+      vi.advanceTimersByTime(45000);
+      expect(stop).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(15000);
+      expect(stop).toHaveBeenCalledOnce();
+    } finally {
+      await clearVoice();
+      vi.useRealTimers();
+    }
+  });
+
   it("only lists Indian English voices and ignores a saved voice from another locale", async () => {
     const uk = { lang: "en-GB", voiceURI: "uk", default: true };
     const india = { lang: "en_IN", voiceURI: "india", default: false };

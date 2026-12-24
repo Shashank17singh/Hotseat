@@ -66,7 +66,8 @@ export const originalTasks: Task[] = [
 export const tasks:Task[] = [...originalTasks,...bank.rows.map((row):Task=>{
   const {id,kind,title,topic,prompt,hint} = row;
   const sql = kind==="shop";
-  const cases:TestCase[] = bank.samples[kind as keyof typeof bank.samples].map((value,index)=>({
+  const probes = (bank.probes as Record<string, Array<string|number|number[]>>)[id] ?? [];
+  const cases:TestCase[] = [...bank.samples[kind as keyof typeof bank.samples],...probes].map((value,index)=>({
     input:sql ? String(value) : [value],expected:row.outputs[index] as TestCase["expected"],
   }));
   const argument = kind==="array"?"integer array":kind==="text"?"ASCII string":"nonnegative integer";

@@ -92,5 +92,5 @@ export function validDraftKeys(sessions:import("./types").Session[],notes:Map<st
     for (const q of s.plan.questions) valid.add(retryKey(s.id+":"+q.id));
   }
   for (const [id,note] of notes) if (note.card && (note.saved || note.attempts?.length)) valid.add(retryKey(id));
-  return (key:string)=>key.startsWith("plan/") || valid.has(key);
+  return (key:string)=>key.startsWith("plan/") || key.startsWith("daily/") || key.startsWith("template/") || key==="target-date" || valid.has(key);
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import {noteUsage} from "./usage";
 import { readPersonalKey } from "./storage";
 import { AI_PROVIDERS, keyProblem, PROVIDER_HEADER } from "./ai-access";
 import type { ConnectionResult } from "./ai-access";
@@ -41,6 +42,7 @@ async function request<T>(path: string, body: BodyInit, json = true, signal?: Ab
   }
   const data = await response.json().catch(() => null);
   if (response.ok) {
+    if(personal)noteUsage(personal.provider,response.headers?.get?.("x-hotseat-usage")??null);
     if (!data || typeof data !== "object" || Array.isArray(data))
       throw new RequestError("The service returned an unreadable response. Please try again.", "upstream");
     return data;
@@ -83,10 +85,11 @@ export const nextTurn = (body: TurnRequest) => request<TurnReply>("/api/turn", J
 
 export const createReport = (body: ReportRequest) => request<Report>("/api/report", JSON.stringify(body));
 
-export function transcribeAudio(blob: Blob, signal?: AbortSignal) {
+export function transcribeAudio(blob: Blob, signal?: AbortSignal, language="en") {
   const form = new FormData();
   const suffix = blob.type.includes("mp4") ? "mp4" : blob.type.includes("ogg") ? "ogg" : "webm";
   form.set("audio", new File([blob], `answer.${suffix}`, { type: blob.type || "audio/webm" }));
+  form.set("language",language);
   return request<Transcription>("/api/transcribe", form, false, signal);
 }
 

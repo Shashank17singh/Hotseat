@@ -12,9 +12,8 @@ test("external exercises require explicit consent and never forward personal hea
     codes.push(data.code);
     await route.fulfill({json:{status:"0", program_output:"[0,1]\n[1,2]\n[0,1]\n[0,2]\n[]\n"}});
   });
-  await page.goto("/practice?mode=python");
-  for (const [index, label] of ["Python","Java","C++"].entries()) {
-    await page.getByRole("link",{name:label,exact:true}).click();
+  for (const [index, language] of ["python","java","cpp"].entries()) {
+    await page.goto("/practice?mode="+language);
     const run = page.getByRole("button",{name:"Run on Wandbox"});
     await expect(run).toBeDisabled();
     expect(codes).toHaveLength(index);

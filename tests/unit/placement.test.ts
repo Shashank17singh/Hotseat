@@ -15,8 +15,8 @@ it("rotates coding sets and keeps fifteen unique questions in every placement ro
     expect(questions.filter((q) => q.answerFormat === "code")).toHaveLength(2);
     expect(questions.every((q) => q.signals.length === 4)).toBe(true);
   }
-  expect(new Set(plans.map((p) => p.questions[0].id)).size).toBe(3);
-  expect(plans[3]).toEqual(plans[0]);
+  expect(new Set(plans.map((p) => p.questions[0].id)).size).toBe(4);
+  expect(plans[3].questions[1].id).not.toEqual(plans[0].questions[1].id);
 });
 
 function row(n: number, overall: number): InterviewSummary {
