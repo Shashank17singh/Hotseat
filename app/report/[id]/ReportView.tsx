@@ -284,7 +284,7 @@ function FullReport({ session, report, onPracticeAgain }: { session: Session; re
           <h1>{config.role}</h1>
           {config.company && <p className="page__sub">{config.company} simulation</p>}
           <p className="page__sub">
-            {session.projectBrief ? "Project deep dive" : session.defence ? "Résumé defence" : session.practiceSetup?.custom ? "Custom" : config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}{session.strict && " · Strict"}, {labelOf(DIFFICULTIES, config.difficulty)}, {new Date(session.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
+            {session.projectBrief ? "Project deep dive" : session.defence ? "Resume defence" : session.practiceSetup?.custom ? "Custom" : config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}{session.strict && " · Strict"}, {labelOf(DIFFICULTIES, config.difficulty)}, {new Date(session.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
           </p>
         </div>
         <div className="btn-row">

@@ -42,7 +42,7 @@ const challenges = [
 ];
 
 export function placementPlan(project: string, variant = 0, track: Track = "general", level: Exclude<Level,"adaptive"> = "medium"): InterviewPlan {
-  const topic = project.trim() ? "your project " + project.trim().slice(0, 80) : "one project from your résumé";
+  const topic = project.trim() ? "your project " + project.trim().slice(0, 80) : "one project from your resume";
   const prompts = [
     ["Project ownership", "Walk me through " + topic + ". What did you personally build and who used it?", "Describe one feature you owned from request to release.", "I named the user and their problem.", "I separated my own work from the team’s work."],
     ["Architecture", "Trace one request through that project, from the user interface to the database and back.", "Use a single operation as your example.", "I named each component in order.", "I explained where data was validated."],

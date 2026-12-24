@@ -21,7 +21,7 @@ import type { DeviceMode, InterviewConfig, Session } from "@/lib/types";
 const schedule = [
   ["01", "Algorithms", "Solve an array, string or stack problem in JavaScript."],
   ["02", "SQL", "Query a sample database and check the results."],
-  ["03–05", "Résumé discussion", "Explain your project, architecture and debugging decisions."],
+  ["03–05", "Resume discussion", "Explain your project, architecture and debugging decisions."],
   ["06–12", "Technical fundamentals", "Discuss databases, software design, networking, operating systems, cloud, APIs and deployment."],
   ["13–15", "Behavioural", "Describe how you work with people, set priorities and learn."],
 ];
@@ -109,7 +109,7 @@ function Placement({initial,prior}: {initial:Track;prior?:Session}) {
       {custom && <CustomRound mix={mix} update={setMix} questions={options.questions}/>}
       <label className="field"><span className="field__label">Target role</span>
         <input className="input" value={role} maxLength={120} required minLength={2} onChange={(e) => setRole(e.target.value)} /></label>
-      <label className="field"><span className="field__label">Project from your résumé (optional)</span>
+      <label className="field"><span className="field__label">Project from your resume (optional)</span>
         <input className="input" value={project} maxLength={80} placeholder="Project name" onChange={(e) => setProject(e.target.value)} /></label>
       <label className="field"><span className="field__label">Answer mode</span>
         <select className="input" value={device} onChange={(e) => {setStrict(false);setDevice(e.target.value as DeviceMode);}}>
@@ -127,11 +127,15 @@ function Placement({initial,prior}: {initial:Track;prior?:Session}) {
   </div>;
 }
 
-const modes = [["placement", "Placement"], ["defence", "Résumé defence"], ["javascript", "JavaScript"], ["python", "Python"], ["java", "Java"], ["cpp", "C++"], ["sql", "SQL"], ["review", "Review"]];
+const modes = [["placement", "Placement"], ["defence", "Resume defence"], ["review", "Review"]];
+const playgroundTasks = [...tasks, ...remoteTasks];
 
 export function Practice() {
   const params = useSearchParams();
-  const mode = modes.find(([key]) => key === params.get("mode"))?.[0] ?? "placement";
+  const requestedMode = params.get("mode") ?? "placement";
+  const isPracticeMode = modes.some(([id]) => id === requestedMode);
+  const isPlaygroundMode = playgroundTasks.some((task) => task.language === requestedMode);
+  const mode = isPracticeMode || isPlaygroundMode ? requestedMode : "placement";
   const repeat = params.get("repeat");
   const [loaded,setLoaded] = useState<{id:string;row?:Session}>();
   useEffect(()=>{
@@ -151,7 +155,7 @@ export function Practice() {
     return () => { live = false; };
   }, []);
   const [selected, setSelected] = useState<Record<string, string>>({});
-  const available = [...tasks, ...remoteTasks].filter((t) => t.language === mode);
+  const available = playgroundTasks.filter((task) => task.language === mode);
   const [filters,setFilters] = useState<Record<string,string>>({});
   const search = filters[mode] ?? "";
   const matches = available.filter(t=>(t.title+" "+t.topic+" "+t.prompt).toLowerCase().includes(search.toLowerCase().trim()));

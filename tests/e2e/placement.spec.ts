@@ -3,6 +3,12 @@ import { expect, test } from "./silent";
 const pair = "function solve(a, t) { const seen = new Map(); for(let i=0;i<a.length;i++){ if(seen.has(t-a[i])) return [seen.get(t-a[i]), i]; seen.set(a[i],i); } return []; }";
 const staff = "SELECT team, count(name) FROM teams LEFT JOIN staff ON id=team_id GROUP BY team ORDER BY team;";
 
+test("practice navigation shows only placement, resume defence and review", async ({ page }) => {
+  await page.goto("/practice");
+  const modes = page.getByRole("navigation", { name: "Practice modes" });
+  await expect(modes.getByRole("link")).toHaveText(["Placement", "Resume defence", "Review"]);
+});
+
 test("placement interview runs both editors and reaches a local 15-question report and plan", async ({ page }) => {
   const ai: string[] = [];
   page.on("request", (request) => {
@@ -52,7 +58,7 @@ test("standalone playgrounds handle errors, time limits, fresh state and small s
   await page.locator("#code").fill(pair);
   await run.click();
   await expect(page.getByText("5 of 5 passed")).toBeVisible();
-  await page.getByRole("link", { name: "SQL", exact: true }).click();
+  await page.goto("/practice?mode=sql");
   // Both modes share #code. Wait for the SQL editor before changing the draft.
   const sql = page.getByRole("textbox", { name: /Solution.*SQLite/ });
   const query = page.getByRole("button", { name: "Run query" });
@@ -64,9 +70,9 @@ test("standalone playgrounds handle errors, time limits, fresh state and small s
   await expect(page.getByText("3 of 3 passed")).toBeVisible();
   await expect(page.getByRole("cell", { name: "Cloud" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  await page.getByRole("link", { name: "JavaScript", exact: true }).click();
+  await page.goto("/practice?mode=javascript");
   await expect(page.getByRole("textbox", { name: /Solution.*JavaScript/ })).toHaveValue(pair);
-  await page.getByRole("link", { name: "SQL", exact: true }).click();
+  await page.goto("/practice?mode=sql");
   await expect(sql).toHaveValue(staff);
 });
 

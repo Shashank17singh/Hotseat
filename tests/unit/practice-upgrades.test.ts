@@ -7,7 +7,7 @@ import { initialState,reduce } from "@/lib/session";
 import { PlanSchema,TurnRequestSchema } from "@/lib/types";
 import { config,session,turn } from "./fixtures";
 
-it("builds a bounded interview from distinct résumé claims and chooses an angle for each",()=>{
+it("builds a bounded interview from distinct resume claims and chooses an angle for each",()=>{
   const claims = claimList("• Cut latency by 40%\n- Cut latency by 40%\n* Built a SQL report\nTrained a classifier\nDeployed to AWS");
   const plan = PlanSchema.parse(defencePlan(claims));
   expect(plan.questions.map(q=>q.competency)).toEqual(["Measuring outcomes","Data design","Model evaluation","Deployment","Technical choices"]);

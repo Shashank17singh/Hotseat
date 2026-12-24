@@ -2,7 +2,7 @@
 
 Practise a job interview with spoken questions and typed or recorded answers. Choose an AI interviewer or use guided practice without an API key.
 
-[Open Hotseat](https://hotseat-black-chi.vercel.app/) · [Placement practice](https://hotseat-black-chi.vercel.app/practice) · [Résumé defence](https://hotseat-black-chi.vercel.app/practice?mode=defence) · [Project deep dive](https://hotseat-black-chi.vercel.app/practice?mode=defence&project=1) · [Review answers](https://hotseat-black-chi.vercel.app/practice?mode=review) · [Sign in](https://hotseat-black-chi.vercel.app/settings#account)
+[Open Hotseat](https://hotseat-black-chi.vercel.app/) · [Placement practice](https://hotseat-black-chi.vercel.app/practice) · [Resume defence](https://hotseat-black-chi.vercel.app/practice?mode=defence) · [Project deep dive](https://hotseat-black-chi.vercel.app/practice?mode=defence&project=1) · [Review answers](https://hotseat-black-chi.vercel.app/practice?mode=review) · [Sign in](https://hotseat-black-chi.vercel.app/settings#account)
 
 ```
 Interviewer: "You led the move from cron jobs to a queue. What failed first?"
@@ -26,7 +26,7 @@ Start as a guest or create a Hotseat account with a username and password. Full 
 
 Choose general software practice or a company track for [HCLTech](https://hotseat-black-chi.vercel.app/practice?company=hcltech), [TCS](https://hotseat-black-chi.vercel.app/practice?company=tcs), [Infosys](https://hotseat-black-chi.vercel.app/practice?company=infosys), [Wipro](https://hotseat-black-chi.vercel.app/practice?company=wipro) or [Accenture](https://hotseat-black-chi.vercel.app/practice?company=accenture). Each company track has 12 original scenarios in three sets. Choose a set or let Hotseat rotate the two coding exercises and four company scenarios in each 15-question round. No employer supplies or endorses the questions.
 
-In [Résumé defence](https://hotseat-black-chi.vercel.app/practice?mode=defence), paste 1–20 claims, one per line. Hotseat builds questions locally using the wording of your claims. A measured result prompts a question about the baseline. An answer about a team project can prompt a follow-up about your own contribution. You can also extract claims with your configured AI provider and edit them before starting. That optional import sends résumé text to the provider. Questions can include the claims you pasted, so remove private details before enabling review sync.
+In [Resume defence](https://hotseat-black-chi.vercel.app/practice?mode=defence), paste 1–20 claims, one per line. Hotseat builds questions locally using the wording of your claims. A measured result prompts a question about the baseline. An answer about a team project can prompt a follow-up about your own contribution. You can also extract claims with your configured AI provider and edit them before starting. That optional import sends resume text to the provider. Questions can include the claims you pasted, so remove private details before enabling review sync.
 
 In [Project deep dive](https://hotseat-black-chi.vercel.app/practice?mode=defence&project=1), enter a project name, stack and one feature. The eight questions cover your own contribution, the end-to-end flow, technical alternatives, data design, an API or a model evaluation, debugging, scaling and deployment. Follow-ups use local rules. For example, a claim about rating AI responses prompts a question about evaluation criteria. If an answer contains a year and a performance change, the follow-up prioritises the measured change.
 
@@ -256,7 +256,7 @@ Introductions and closing questions use typing or browser captions, even in AI i
 
 **Personal access**. In **Settings → AI access**, choose [Groq](https://console.groq.com/keys), [Google Gemini](https://aistudio.google.com/apikey), [OpenAI (GPT)](https://platform.openai.com/api-keys) or [Anthropic (Claude)](https://platform.claude.com/settings/keys). Paste a key or import a small `.txt` file containing just the key. **Test connection** makes one short request to the interview planning model. Your provider's quotas and pricing apply. Personal requests stay with that provider even if it rejects the key or runs out of quota.
 
-OpenAI uses `gpt-5.4-mini` and Anthropic uses `claude-haiku-5-5` for résumé analysis, planning, follow-ups, feedback and lessons. Both require a personal API key with model access and API billing. Use a dedicated key. Changing providers clears the current key.
+OpenAI uses `gpt-5.4-mini` and Anthropic uses `claude-haiku-5-5` for resume analysis, planning, follow-ups, feedback and lessons. Both require a personal API key with model access and API billing. Use a dedicated key. Changing providers clears the current key.
 
 The browser reads the file locally. It remembers your provider and keeps the key in tab session storage. A saved Groq key from an earlier version moves to the current tab. Choose **Remove key** when finished. Only use a trusted Hotseat server over HTTPS or localhost. The server receives the key in a request header and forwards it to your chosen provider. Exclude `x-groq-key`, `x-gemini-key`, `x-openai-key` and `x-anthropic-key` from proxy logs and request traces.
 
@@ -334,7 +334,7 @@ Hotseat code uses the [MIT License](LICENSE). The [Mithi v1 Edge](https://huggin
 
 ## Placement practice and coding playgrounds
 
-Open **Practice lab** from the home page or Setup. The placement round starts with one JavaScript problem and one SQLite query. Then it covers three résumé and project questions, seven technical questions and three behavioural questions. Enter a project name to personalize the interview. These are illustrative questions for practice. The programming tasks rotate across three sets as new interviews are started.
+Open **Practice lab** from the home page or Setup. The placement round starts with one JavaScript problem and one SQLite query. Then it covers three resume and project questions, seven technical questions and three behavioural questions. Enter a project name to personalize the interview. These are illustrative questions for practice. The programming tasks rotate across three sets as new interviews are started.
 
 Select **Custom round** in [placement setup](https://hotseat-black-chi.vercel.app/practice) to choose 1–20 questions. Pick up to ten JavaScript and ten SQL questions and tick individual topics like networking, architecture or teamwork. Your total must fit the 20-question limit. The company and question set affect which scenarios appear. Custom rounds draw from the larger exercise bank and can use a timer and strict simulation. **Practise again** on a report reopens that round’s setup on this device. Older reports may lack some settings.
 
@@ -346,7 +346,7 @@ Placement rounds and coding retries run fresh local tests on the submitted code,
 
 Practice runs show the examples. Grading adds extra inputs such as duplicate names, salary ties and repeated characters. These cases are hidden from the editor and shipped in the browser bundle. They are meant for practice and can be inspected in the client code.
 
-In [History](https://hotseat-black-chi.vercel.app/history), open **Score trends and topic averages** to see up to five fully scored rounds and how many questions you answered. Partial scores stay visible in History and are excluded from readiness averages and changes. Deliberate skips count as zero. Groups separate strict rounds, time limits, custom question mixes, résumé defence and project interviews. Older synced summaries may lack format and coverage information until synced again from their original device.
+In [History](https://hotseat-black-chi.vercel.app/history), open **Score trends and topic averages** to see up to five fully scored rounds and how many questions you answered. Partial scores stay visible in History and are excluded from readiness averages and changes. Deliberate skips count as zero. Groups separate strict rounds, time limits, custom question mixes, resume defence and project interviews. Older synced summaries may lack format and coverage information until synced again from their original device.
 
 Choose a readiness group and open its practice plan. Select 7, 14 or 30 days and mark daily exercises complete. Once you save a choice, the plan keeps its dates and focus skills on this device. **Refresh plan** asks before starting over with the latest scores. Company filters have separate plans. Changing the duration keeps checkmarks for unchanged tasks. Tabs share plan updates on the same browser profile.
 

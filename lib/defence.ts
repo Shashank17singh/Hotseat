@@ -51,13 +51,13 @@ export function defencePlan(claims:string[]): InterviewPlan {
   const count = QUESTION_COUNTS.find(n => n >= claims.length);
   if (!count || !claims.length || claims.some(s => !s.trim() || s.length > 260)) throw Error("Check your claims.");
   return {
-    greeting:"Let’s look at the claims on your résumé. Give one specific example for each answer.",
+    greeting:"Let’s look at the claims on your resume. Give one specific example for each answer.",
     questions:Array.from({length:count},(_,index) => {
       const claim = claims[index % claims.length];
       const round = Math.floor(index/claims.length);
       const [competency,prompt,hint,first,second] = angles[round === 0 ? angle(claim) : round === 1 ? "design" : "failure"];
       return {id:"defend-"+(index+1), competency, answerFormat:"spoken" as const, hint,
-        question:"Your résumé says “"+claim+"” "+prompt,
+        question:"Your resume says “"+claim+"” "+prompt,
         signals:[first,second,"I gave a specific example.","I distinguished my work from other people's contributions."]};
     }),
   };

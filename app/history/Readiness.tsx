@@ -10,7 +10,7 @@ import type { InterviewSummary, Summary } from "@/lib/summaries";
 import type { Session } from "@/lib/types";
 
 function format(row:InterviewSummary) {
-  const mode = row.project ? "Project deep dive" : row.defence ? "Résumé defence" : row.mix ? "Custom · "+row.coverage?.total+" questions" :
+  const mode = row.project ? "Project deep dive" : row.defence ? "Resume defence" : row.mix ? "Custom · "+row.coverage?.total+" questions" :
     row.config.placement ? "Placement" : labelOf(INTERVIEW_TYPES,row.config.type);
   return mode+(row.strict?" · Strict":"")+(row.minutes?" · "+row.minutes+" min":"");
 }

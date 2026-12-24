@@ -86,7 +86,7 @@ export function Brief({ session, active, full }: { session: Session; active: boo
     </ol>}
     <h2>{active ? "Interview details" : "Your interview"}</h2>
     <dl>
-      <div><dt>Format</dt><dd>{session.projectBrief ? "Project deep dive" : session.defence ? "Résumé defence" : session.practiceSetup?.custom ? "Custom" : config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}</dd></div>
+      <div><dt>Format</dt><dd>{session.projectBrief ? "Project deep dive" : session.defence ? "Resume defence" : session.practiceSetup?.custom ? "Custom" : config.placement ? "Placement" : labelOf(INTERVIEW_TYPES, config.type)}</dd></div>
       <div><dt>Level</dt><dd>{labelOf(SENIORITIES, config.seniority)}</dd></div>
       <div><dt>Difficulty</dt><dd>{labelOf(DIFFICULTIES, config.difficulty)}</dd></div>
       {!active && !full && <div><dt>Questions</dt><dd>{plan.questions.length}</dd></div>}

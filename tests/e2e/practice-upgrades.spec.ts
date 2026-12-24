@@ -75,13 +75,13 @@ test("SQL submission checks duplicate names beyond the three visible samples",as
   await expect(page.getByText("5 of 6 tests passed.")).toBeVisible();
 });
 
-test("résumé follow-ups use the answer locally and draft checklists and retries survive refresh",async ({page})=>{
+test("resume follow-ups use the answer locally and draft checklists and retries survive refresh",async ({page})=>{
   await silent(page);
   const requests:string[] = [];
   page.on("request",r=>{if (/\/api\/(plan|turn|report|resume)/.test(r.url())) requests.push(r.url());});
   await page.goto("/practice?mode=defence");
-  await page.getByLabel(/Résumé claims/).fill("Cut API latency by 40%");
-  await button(page,"Start résumé defence").click();
+  await page.getByLabel(/Resume claims/).fill("Cut API latency by 40%");
+  await button(page,"Start resume defence").click();
   await button(page,"Begin interview").click();
   await expect(page.getByTestId("question")).toContainText("baseline");
   await button(page,"Bookmark").click();

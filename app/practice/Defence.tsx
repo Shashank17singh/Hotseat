@@ -11,7 +11,7 @@ export function Defence({prior,project=false}:{prior?:Session;project?:boolean})
   const router = useRouter();
   const [role,setRole] = useState(prior?.config.role ?? "Software Engineer");
   const [mode,setMode] = useState<DeviceMode>(prior?.deviceMode ?? "typed");
-  const [raw,setRaw] = useState(()=>claimList(prior?.plan.questions.map(q=>q.question.match(/^Your résumé says “(.+)”[.]? /)?.[1] ?? "").join("\n") ?? "").join("\n"));
+  const [raw,setRaw] = useState(()=>claimList(prior?.plan.questions.map(q=>q.question.match(/^Your r[e\u00e9]sum[e\u00e9] says “(.+)”[.]? /)?.[1] ?? "").join("\n") ?? "").join("\n"));
   const [deep,setDeep] = useState(project || !!prior?.projectBrief);
   const [name,setName] = useState(prior?.projectBrief?.name ?? "");
   const [stack,setStack] = useState(prior?.projectBrief?.stack ?? "");
@@ -41,7 +41,7 @@ export function Defence({prior,project=false}:{prior?:Session;project?:boolean})
   return <div className="lab-grid">
     <section>
       <div className="lab-eyebrow">Projects · Experience · Skills</div>
-      <h2>{deep?"Explain your project":"Defend your résumé"}</h2>
+      <h2>{deep?"Explain your project":"Defend your resume"}</h2>
       <p>Practise explaining a design choice, a result or a contribution. Maya asks follow-ups based on your answers.</p>
       <ol className="lab-plan">
         <li><span>01</span><div><strong>{deep?"Choose a feature":"Choose your claims"}</strong><p>{deep?"Pick something you built and trace how it works.":"Paste a few bullets. Remove personal details before you begin."}</p></div></li>
@@ -66,13 +66,13 @@ export function Defence({prior,project=false}:{prior?:Session;project?:boolean})
           <textarea className="input" rows={3} value={feature} onChange={e=>setFeature(e.target.value)} maxLength={180} placeholder="Sync practice history between devices" /></label>
         <p className="field__help">Questions are built on this device. Leave out secrets and private data. Bookmarked questions may sync if you enable review sync.</p>
       </> : <>
-      <label className="field"><span className="field__label">Résumé claims · one per line</span>
+      <label className="field"><span className="field__label">Resume claims · one per line</span>
         <textarea rows={6} className="input" maxLength={6000} value={raw}
           placeholder="Built a reporting dashboard with PostgreSQL" onChange={e=>setRaw(e.target.value)}/></label>
       <p className="field__help">Up to 20 claims, 260 characters each. Pasted claims generate questions on this device. Saved questions may sync if you enable review sync.</p>
       <details className="preflight">
-        <summary>Import from a résumé with AI</summary>
-        <p className="field__help">Optional. Hotseat sends résumé text to the configured AI provider for extraction. Check the imported lines before starting.</p>
+        <summary>Import from a resume with AI</summary>
+        <p className="field__help">Optional. Hotseat sends resume text to the configured AI provider for extraction. Check the imported lines before starting.</p>
         <ResumeInput profile={profile} onChange={value=>{
           setProfile(value);
           setRaw(value ? profileClaims(value) : "");
@@ -86,7 +86,7 @@ export function Defence({prior,project=false}:{prior?:Session;project?:boolean})
       {invalid && <p role="alert">Shorten the list or split long claims onto separate lines.</p>}
       {plan && <p className="field__help">{deep?"Project deep dive":claims.length+(claims.length===1?" unique claim":" unique claims")} · {plan.questions.length} questions plus follow-ups</p>}
       {error && <p role="alert">Unable to save your interview. Check available browser storage.</p>}
-      <button disabled={!plan || role.trim().length < 2 || busy} className="btn btn--primary">{busy?"Preparing…":deep?"Start project interview":"Start résumé defence"}</button>
+      <button disabled={!plan || role.trim().length < 2 || busy} className="btn btn--primary">{busy?"Preparing…":deep?"Start project interview":"Start resume defence"}</button>
     </form>
   </div>;
 }

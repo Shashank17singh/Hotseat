@@ -70,7 +70,7 @@ export function SyncSettings({ disabled }: { disabled: boolean }) {
       <p className="field__help">
         Sync saves up to 60 recent interview summaries and 20 course summaries, encrypted in your browser.
         It includes dates, roles, interview settings, scores, skill names, course titles and progress counts.
-        Sync excludes recordings, answers, résumés and API keys.
+        Sync excludes recordings, answers, resumes and API keys.
       </p>
       <div className="field">
         {!code && mode === "home" && <>
