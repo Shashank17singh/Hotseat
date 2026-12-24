@@ -523,3 +523,26 @@ html:has(.summary-bar) { scroll-padding-bottom: 8rem; }
 .custom-round .field {flex:1;min-width:110px}
 .custom-round .lab-heading {margin-block:10px;}
 .readiness-breakdown p {margin-bottom:10px}
+
+/* Preparation, filters and keyboard controls */
+.lab-pair,.prep-board {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.lab-pair .field,.prep-board > div,.exercise-filters,.lab-grid > section {min-width:0}
+.lab-pair .input {text-overflow:ellipsis}
+.exercise-filters,details.lab-example[open] > :not(summary) {margin-block:12px}
+.lab-panel details.lab-example {margin-block:12px}
+.prep-board {grid-template-columns:1fr 1.25fr 1fr;align-items:center;background:var(--color-paper-2);border:1px solid var(--color-rule);padding:clamp(16px,3vw,28px);border-radius:18px;gap:24px}
+.prep-board h2,.prep-board h3 {font-size:var(--text-lg);margin-bottom:6px}
+.prep-board .field__help {margin-block:6px}
+.practice-days,.code-tools {display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}
+.practice-days span {padding:4px;color:var(--color-muted);border-bottom:2px solid var(--color-rule);font-size:var(--text-xs)}
+.practice-days [data-done=true] {border-color:currentColor;color:var(--color-focus)}
+.skill-radar {display:block;color:var(--color-focus);margin:12px auto;width:min(100%,290px)}
+.code-tools {display:none}
+.lab-panel .btn-row .btn {white-space:normal;overflow-wrap:anywhere;max-width:100%}
+@media (max-width:840px),(pointer:coarse) {
+  .prep-board {grid-template-columns:minmax(0,1fr);gap:14px}
+  .code-tools {display:flex}
+  .code-tools .btn {min-height:42px;min-width:40px;flex:1;padding:6px 8px;font:500 14px monospace}
+  textarea.input--code {font-size:16px;tab-size:2;min-height:188px}
+}
+@media print {.code-tools {display:none}}

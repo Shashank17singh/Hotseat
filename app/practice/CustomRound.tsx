@@ -1,5 +1,6 @@
 "use client";
 
+import {topicName} from "@/lib/studio";
 import type { Mix } from "@/lib/placement";
 import type { PlannedQuestion } from "@/lib/types";
 
@@ -20,7 +21,7 @@ export function CustomRound({mix,update,questions}:{mix:Mix;update:(value:Mix)=>
     {questions.slice(2).map((q,i)=><label className="tick" key={q.id}>
       <input type="checkbox" checked={mix.topics.includes(i+2)} onChange={e=>update({...mix,topics:e.target.checked?
         [...mix.topics,i+2].sort((a,b)=>a-b):mix.topics.filter(n=>n!==i+2)})} />
-      <span>{q.competency}</span>
+      <span>{topicName(questions,i+2)}</span>
     </label>)}
     <p role="status">{mix.javascript+mix.sql+mix.topics.length} selected · Choose 1 to 20 questions.</p>
   </fieldset>;

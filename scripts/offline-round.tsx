@@ -107,7 +107,7 @@ function Round() {
         const session: Session = { id:crypto.randomUUID(), createdAt:now, updatedAt:now, status:"in_progress",
           config:{placement:true, company, type:"mixed", role:"Software Engineer", seniority:"student",
             persona:"neutral", questionCount:15, difficulty, selfReview:true},
-          practiceSetup:{project,variant},strict,timeLimitMinutes:minutes, deadline:minutes ? now + minutes*60000 : undefined,
+          practiceSetup:{project,variant,fullBank:true},strict,timeLimitMinutes:minutes, deadline:minutes ? now + minutes*60000 : undefined,
           deviceMode:"typed", turns:[], plan };
         update({session, index:0, answers:plan.questions.map(() => ""), hints:[], ratings:{}, stage:"answer"});
       }

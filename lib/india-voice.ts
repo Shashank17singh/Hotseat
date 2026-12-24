@@ -3,7 +3,7 @@
 // Keep model weights in the worker and a bounded replay cache in memory only.
 type Clip = { audio: Float32Array<ArrayBuffer>; sampleRate: number };
 type Listener = (percent: number) => void;
-type Pending = { finish: (clip?: Clip) => void; timer: number };
+type Pending = { finish: (clip?: Clip) => void };
 const listeners = new Set<Listener>();
 const requests = new Map<number, Pending>();
 let worker: Worker | undefined;
@@ -15,6 +15,15 @@ let sequence = 0;
 let context: AudioContext | undefined;
 let loadTimer: number | undefined;
 let idleTimer: number | undefined;
+let renderTimer: number | undefined;
+
+// The worker renders one phrase at a time. A queued phrase should get its
+// full time budget once the previous phrase has finished on slower devices.
+function watchRendering() {
+  window.clearTimeout(renderTimer);
+  if (requests.size) renderTimer = window.setTimeout(() => release(true), 60_000);
+  else releaseWhenIdle();
+}
 
 function update(percent: number) {
   progress = percent;
@@ -30,10 +39,8 @@ function release(failed: boolean) {
   completeLoad?.(false);
   completeLoad = undefined;
   loading = undefined;
-  for (const item of requests.values()) {
-    window.clearTimeout(item.timer);
-    item.finish();
-  }
+  window.clearTimeout(renderTimer);
+  for (const item of requests.values()) item.finish();
   requests.clear();
   update(failed ? -1 : 0);
 }
@@ -80,10 +87,9 @@ export function prepareVoice(retry = false): Promise<boolean> {
       }
       const item = requests.get(data.id);
       if (!item) return;
-      window.clearTimeout(item.timer);
       requests.delete(data.id);
       item.finish(data);
-      releaseWhenIdle();
+      watchRendering();
     };
     loadTimer = window.setTimeout(fail, 180_000);
     engine.postMessage({ type: "load" });
@@ -128,8 +134,8 @@ function render(text: string, rate: number) {
     if (!worker || progress !== 100) return finish(undefined);
     const id = ++sequence;
     window.clearTimeout(idleTimer);
-    const timer = window.setTimeout(() => release(true), 30_000);
-    requests.set(id, { finish, timer });
+    requests.set(id, { finish });
+    if (requests.size === 1) watchRendering();
     worker.postMessage({ id, text, rate });
   });
 }

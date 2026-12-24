@@ -652,7 +652,7 @@ export function guidedReport(session: Session, ratings: SelfRatings, grades: Gra
   const questions = session.plan.questions.map(({ id, signals }) => {
     const grade = grades[id];
     if (grade) {
-      const count = grade.passed + " of " + grade.total + " tests passed.";
+      const count = grade.constant ? "Repeated output · " + grade.passed+" of "+grade.total+" cases matched by coincidence." : grade.passed + " of " + grade.total + " tests passed.";
       return {id, score:percent(grade), whatWorked:count,
         whatToImprove:grade.error || (grade.passed < grade.total ? "Check edge cases beyond the examples. Try duplicates, ties and empty inputs." : "Explain your solution and its complexity."),
         betterAnswer:""};
@@ -667,7 +667,7 @@ export function guidedReport(session: Session, ratings: SelfRatings, grades: Gra
     };
   });
   const report = buildReport({
-    summary: session.strict ? "Your code score includes extra test cases. Other answers use your checklist. Blank answers score zero." : session.config.placement ? "Code scores use the percentage of local tests passed. Other answers use your checklist. Hints cost five points. Skips score zero." : "Each checked point contributes an equal share of your self-rating. A hint costs five points per question. Skipped questions count as zero.",
+    summary: session.strict ? "Your code score includes extra test cases. Other answers use your checklist. Blank answers score zero." : session.config.placement ? "Code scores use the share of tests passed. Constant output on varied answers earns zero. Other answers use your checklist. Hints cost five points. Skips score zero." : "Each checked point contributes an equal share of your self-rating. A hint costs five points per question. Skipped questions count as zero.",
     strengths: [], improvements: [], competencies: [], questions, nextSteps: [],
   }, session.plan.questions, session.turns);
   const nextSteps = report.questions.flatMap(({ id, assessed, score }, index) => {

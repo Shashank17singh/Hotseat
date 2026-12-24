@@ -2,9 +2,20 @@ import { gradingCases } from "./grading-cases";
 import { taskForQuestion, type Task } from "./lab";
 import type { Session } from "./types";
 
-export type Grade = { passed: number; total: number; error?: string };
+export type Grade = { passed: number; total: number; constant?: boolean; error?: string };
 export type Grades = Record<string, Grade>;
-export const percent = ({passed,total}: Grade) => Math.round(100 * passed / total);
+export const percent = ({passed,total,constant}: Grade) => constant || !total ? 0 : Math.round(100 * passed / total);
+
+export function evaluateResults(results: {passed:boolean;actual:unknown}[]): Grade {
+  const total=results.length, passed=results.filter(r=>r.passed).length;
+  // Preserve raw case matches. An invariant answer cannot demonstrate a solution
+  // when different outputs are required. Never inspect source or penalise syntax.
+  if (passed && passed<total && results.every(r=>r.actual!==undefined) &&
+      new Set(results.map(r=>JSON.stringify(r.actual))).size===1) {
+    return {passed,total,constant:true,error:"Every input produced the same result. Matching some cases by coincidence earns no credit."};
+  }
+  return {passed,total};
+}
 
 // Always evaluate the submitted text in the same isolated worker as the lab.
 // Loading failures are retryable and must never count as incorrect submissions.
@@ -28,7 +39,7 @@ export function gradeCode(task: Task, source: string): Promise<Grade> {
         window.clearTimeout(timer);
         timer = window.setTimeout(() => finish({passed:0,total,error:"Time limit exceeded."}), 4000);
       } else if (data.results?.length === total) {
-        finish({passed:data.results.filter((r: {passed:boolean}) => r.passed).length,total});
+        finish(evaluateResults(data.results));
       } else if (data.error && !data.unavailable) {
         finish({passed:0,total,error:String(data.error).slice(0,240)});
       } else finish();

@@ -65,8 +65,8 @@ it("restricts retry payloads to one answer and its rubric", async () => {
   expect((await (await retry(submit(data))).json()).score).toBe(72);
 });
 it("builds one unsaved submission per exercise and refuses local tasks", () => {
-  expect(remoteTasks).toHaveLength(9);
-  expect(new Set(remoteTasks.map(t => t.id)).size).toBe(9);
+  expect(remoteTasks).toHaveLength(162);
+  expect(new Set(remoteTasks.map(t => t.id)).size).toBe(162);
   for (const task of remoteTasks) {
     const payload = program(task, task.starter);
     expect(payload.save).toBe(false);

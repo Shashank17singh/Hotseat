@@ -142,7 +142,7 @@ function recognitionClass() {
 }
 
 // Live captions are a convenience and a fallback. Browsers without this API still get a Whisper transcript.
-export function startCaptions(onCaption: (text: string) => void) {
+export function startCaptions(onCaption: (text: string) => void, language="en") {
   const Recognizer = recognitionClass();
   if (!Recognizer) return { stop: () => "" };
 
@@ -151,7 +151,7 @@ export function startCaptions(onCaption: (text: string) => void) {
   const recognizer = new Recognizer();
   recognizer.continuous = true;
   recognizer.interimResults = true;
-  recognizer.lang = navigator.language.startsWith("en") ? navigator.language : "en-US";
+  recognizer.lang = language==="en"?"en-IN":"hi-IN";
   recognizer.onresult = (event) => {
     let interim = "";
     for (let i = event.resultIndex; i < event.results.length; i += 1) {

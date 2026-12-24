@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { AI_PROVIDERS, usesBrowserCaptions, type ConnectionResult, type PersonalKey } from "../ai-access";
 import { LIMITS } from "../types";
 import type { Transcription } from "../types";
+import {accountTokens} from "./token-usage";
 import { ApiError } from "./errors";
 import { mockCompletion, mockTranscript } from "./mock";
 
@@ -140,7 +141,8 @@ async function callModel(provider: Provider, tier: Tier, system: string, user: s
       const credit = response.status === 400 && /credit balance/i.test(await response.text());
       throw new APIError(credit ? 402 : response.status, {}, "Claude request failed", response.headers);
     }
-    const result: { content: { type: string; text?: string }[] } = await response.json();
+    const result: { usage?:{input_tokens:number;output_tokens:number};content: { type: string; text?: string }[] } = await response.json();
+    accountTokens(provider.models[tier],result.usage?.input_tokens,result.usage?.output_tokens);
     return result.content.filter((block) => block.type === "text").map((block) => block.text).join("");
   }
 
@@ -154,6 +156,7 @@ async function callModel(provider: Provider, tier: Tier, system: string, user: s
     ...(provider.name === "groq" || provider.name === "openai" ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens }),
     ...(provider.name === "openai" ? { store: false } : temperature === undefined ? {} : { temperature }),
   });
+  accountTokens(provider.models[tier],response.usage?.prompt_tokens,response.usage?.completion_tokens);
   return response.choices[0]?.message?.content ?? "";
 }
 
@@ -237,7 +240,7 @@ export function spokenText(result: { text: string; segments?: { text: string; no
   return key.length >= 8 && speechKey(VERBATIM_PROMPT).includes(key) ? "" : text;
 }
 
-export async function transcribe(audio: File, apiKey?: PersonalKey): Promise<Transcription> {
+export async function transcribe(audio: File, apiKey?: PersonalKey, language:"en"|"hi"|"auto"="en"): Promise<Transcription> {
   if (apiKey && usesBrowserCaptions(apiKey.provider)) {
     throw new ApiError("no_key", `${AI_PROVIDERS[apiKey.provider].name} interviews use browser captions. Review the captions or type your answer.`);
   }
@@ -252,8 +255,7 @@ export async function transcribe(audio: File, apiKey?: PersonalKey): Promise<Tra
     const result = await client.audio.transcriptions.create({
       file: await toFile(audio, audio.name || "answer.webm", { type: audio.type }),
       model: process.env.GROQ_MODEL_STT || "whisper-large-v3-turbo",
-      prompt: VERBATIM_PROMPT,
-      language: "en",
+      ...(language==="en"?{prompt:VERBATIM_PROMPT,language:"en"}:language==="hi"?{language:"hi"}:{}),
       response_format: "verbose_json",
       timestamp_granularities: ["segment"],
     });

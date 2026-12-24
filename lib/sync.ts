@@ -71,6 +71,7 @@ async function seal(key: CryptoKey, rows: Summary[], reviews: ReviewRows = []) {
   return encode(packet);
 }
 
+const backoff=(attempt:number)=>new Promise<void>(resolve=>setTimeout(resolve,70*(2**attempt)+Math.floor(Math.random()*50)));
 class Conflict extends Error {}
 class Missing extends Error {}
 
@@ -113,7 +114,10 @@ async function read(code: string) {
 
 let queue = Promise.resolve();
 function ordered<T>(work: () => Promise<T>) {
-  const job = queue.then(work);
+  // Coordinate independent tabs on the same origin as well as this tab's queue.
+  // The server version still protects against writes from a second device.
+  const job = queue.then(()=>typeof navigator!=="undefined" && navigator.locks ?
+    navigator.locks.request("hotseat-progress",()=>work()) as Promise<T> : work());
   queue = job.then(() => undefined, () => undefined);
   return job;
 }
@@ -154,13 +158,20 @@ export function updateProgress(updates: Summary[], removals: string[] = []) {
     for (let attempt = 0; attempt < 3; attempt++) {
       if (currentCode() !== code) return;
       const { key, proof, rows, reviews, version } = await read(code);
-      const ciphertext = await seal(key, [...rows.filter((row) => !removals.includes(row.id)), ...updates], reviews);
+      const removed=new Set(removals);
+      // A stale queue or manual sync must not republish a pending deletion.
+      for (const row of updates) {
+        const pending=localStorage.getItem(RETRY+row.id);
+        if (pending&&JSON.parse(pending).action==="delete")removed.add(row.id);
+      }
+      const ciphertext = await seal(key, [...rows,...updates].filter(row=>!removed.has(row.id)), reviews);
       if (currentCode() !== code) return;
       try {
         await send(proof, "replace", { version, ciphertext });
         return;
       } catch (error) {
         if (!(error instanceof Conflict) || attempt === 2) throw error;
+        await backoff(attempt);
       }
     }
   });
@@ -361,6 +372,7 @@ export function exchangeReviews(merge: (remote: ReviewRows) => ReviewRows, enabl
         return combined;
       } catch (error) {
         if (!(error instanceof Conflict) || attempt >= 2) throw error;
+        await backoff(attempt);
       }
     }
   });

@@ -14,17 +14,35 @@ function coding(task: Task): PlannedQuestion {
 }
 
 export type Level = "adaptive" | "easy" | "medium" | "hard";
-export function roundLevel(level: Level, history: Session[], company: string | undefined, role: string) {
+export function roundLevel(level: Level, history: Session[], company: string | undefined, role: string, mix?: Mix, topics?: string[], panel?: NonNullable<Session["practiceSetup"]>["panel"]) {
   if (level !== "adaptive") return level;
-  const recent = history.filter(s => s.config.placement && !s.practiceSetup?.custom && s.config.company === company &&
+  const recent = history.filter(s => s.config.placement && s.practiceSetup?.panel===panel &&
+    (mix ? s.practiceSetup?.custom?.javascript===mix.javascript && s.practiceSetup.custom.sql===mix.sql &&
+      (topics ? JSON.stringify(s.plan.questions.filter(q=>q.answerFormat!=="code").map(q=>q.competency))===JSON.stringify(topics)
+       : JSON.stringify(s.practiceSetup.custom.topics)===JSON.stringify(mix.topics)) : !s.practiceSetup?.custom) && s.config.company === company &&
     s.config.role.trim().toLowerCase() === role.trim().toLowerCase() && s.status === "complete" &&
-    s.report?.questions.filter(q => q.assessed).length === 15)
+    s.report?.questions.filter(q => q.assessed).length === (mix ? mix.javascript+mix.sql+mix.topics.length : panel ? 5 : 15) && s.plan.questions.length===s.report.questions.length)
     .sort((a,b) => b.createdAt-a.createdAt).slice(0,3);
   if (!recent.length) return "medium";
   const mean = recent.reduce((sum,s) => sum + s.report!.overall,0) / recent.length;
   return mean < 50 ? "easy" : mean >= 80 ? "hard" : "medium";
 }
 
+const probes: Record<string,string> = {
+  SQL:"How would you check the result on empty data and ties?",
+  Testing:"Which boundary case might a passing test suite still miss?",
+  Algorithms:"How would your time and space requirements change at ten times the input size?",
+  Networking:"Which measurement would rule out your first hypothesis?",
+  Virtualisation:"Which guest and host measurements would distinguish resource contention?",
+  Support:"What evidence would you include when escalating the issue?",
+  Communication:"How would you confirm both parties agreed on the outcome?",
+  "Cloud computing":"How would you control cost without sacrificing reliability?",
+  "Incident response":"Which signal would tell you the incident was resolved?",
+  Databases:"How would you verify correctness on a realistic dataset?",
+  Integration:"How would you validate your design if the other system changed?",
+  Delivery:"Which acceptance check could delay the rollout?",
+  "Object-oriented design":"How would you add a new requirement without changing existing clients?",
+};
 const challenges = [
   "What evidence would show your contribution made a difference?",
   "Which step becomes the bottleneck if traffic grows tenfold?",
@@ -59,8 +77,10 @@ export function placementPlan(project: string, variant = 0, track: Track = "gene
     ["Learning", "Tell me about a tool you had to learn quickly. How did you know you could use it correctly?", "Give one real task and how you checked the result.", "I described a concrete learning step.", "I explained how I verified the result."],
   ];
   const choose = (language: Task["language"]) => {
-    const options = tasks.filter((task) => task.language === language).slice(0,3);
-    return coding(options[(variant + tracks[track][2]) % options.length]);
+    const options = tasks.filter((task) => task.language === language);
+    const slot = variant % options.length;
+    const offset = tracks[track][2];
+    return coding(options[slot<3 ? (slot+offset)%3 : 3+(slot-3+offset)%(options.length-3)]);
   };
   const plan: InterviewPlan = {
     greeting: "Hi, I’m Maya. We’ll start with two coding exercises, then discuss your projects and technical decisions.",
@@ -75,7 +95,9 @@ export function placementPlan(project: string, variant = 0, track: Track = "gene
       q.question += " " + q.hint;
       q.hint = "Work through a small example, then explain how you would check your answer.";
     } else if (level === "hard" && i >= 2) {
-      q.question += " " + challenges[i-2];
+      const companyPrompt = track!=="general" && i>=6 && i<=9;
+      const challenge = companyPrompt ? probes[q.competency] ?? "Which assumption would you test first, and what would change your approach?" : challenges[i-2];
+      q.question += " " + challenge;
       q.signals.push("I addressed the additional constraint with a concrete example.");
     }
   }
@@ -106,8 +128,13 @@ export function customPlan(project:string,variant:number,track:Track,level:Exclu
 // Pre-existing reports predate practiceSetup. Recover their preset from the first
 // coding exercise, and project only from the known placement question template.
 export function repeatSetup(session:Session,track:Track) {
-  if (session.practiceSetup) return session.practiceSetup;
+  if (session.practiceSetup) {
+    const {variant,custom,panel,fullBank}=session.practiceSetup;
+    // Legacy automatic rounds rotated only three pairs.
+    if (!custom && !panel && !fullBank && variant>=3) return {...session.practiceSetup,variant:variant%3};
+    return session.practiceSetup;
+  }
   const index = tasks.filter(t=>t.language==="javascript").findIndex(t=>"campus-"+t.id===session.plan.questions[0]?.id);
   const project = session.plan.questions[2]?.question.match(/^Walk me through your project (.+?)\. What did you personally build/)?.[1] ?? "";
-  return {variant:index<0?0:(index-tracks[track][2]+3)%3,project,custom:undefined};
+  return {panel:undefined,variant:index<0?0:(index-tracks[track][2]+3)%3,project,custom:undefined};
 }

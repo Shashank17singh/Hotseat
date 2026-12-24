@@ -24,7 +24,7 @@ test("Maya downloads before the interview, plays real audio without device voice
   });
   const files: string[] = [];
   page.on("request", (request) => {
-    if (/\.(onnx\.gz|wasm(?:\.gz)?)$/.test(request.url())) files.push(new URL(request.url()).pathname);
+    if (/\.(onnx\.gz|wasm(?:\.(?:gz|br))?)$/.test(request.url())) files.push(new URL(request.url()).pathname);
   });
   await page.goto("/settings");
   expect(files).toEqual([]);
@@ -33,7 +33,7 @@ test("Maya downloads before the interview, plays real audio without device voice
   await expect(ready).toBeVisible({ timeout: 60_000 });
   expect(files.sort()).toEqual([
     ...["bert", "decoder", "reader", "writer_kv", "writer_mem"].map((name) => `/voice/v2/onnx/${name}.onnx.gz`),
-    "/voice/v2/py/pyodide.asm.wasm.gz", "/voice/v2/vendor/ort/ort-wasm-simd-threaded.wasm.gz",
+    "/voice/v2/py/pyodide.asm.wasm.br", "/voice/v2/vendor/ort/ort-wasm-simd-threaded.wasm.br",
   ]);
   await page.getByRole("button", { name: "Begin interview" }).click();
   await expect(page.getByTestId("room-state")).toHaveText("Your turn", { timeout: 65_000 });

@@ -1,4 +1,4 @@
-name: Hotseat sync health
+name: Hotseat production and sync health
 on:
   schedule:
     - cron: '7,37 * * * *'
@@ -15,7 +15,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: Verify production sync and retry transient errors
+      - name: Verify the production revision and practice page
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://hotseat-black-chi.vercel.app
+          curl -fsS --retry 2 --max-time 15 "$base/practice" -o /dev/null
+          revision=$(curl -fsS --retry 2 --max-time 15 "$base/api/health" | jq -r '.revision // empty')
+          if [ "$revision" != "$GITHUB_SHA" ]; then
+            echo "::error::Production revision differs from main. Check the deployment status in Vercel."
+            exit 1
+          fi
+      - name: Verify production sync
+        if: always()
         shell: bash
         run: |
           set -euo pipefail

@@ -1,6 +1,7 @@
 "use client";
 
 import { addMissing } from "./import-rows";
+import {clearUsage} from "./usage";
 import { clearSolutions } from "./lab-drafts";
 import { clearRounds } from "./offline-draft";
 import { clearAnswerDrafts } from "./answer-drafts";
@@ -68,6 +69,7 @@ export function writePersonalKey(personal: PersonalKey | null) {
 }
 
 export type Settings = {
+  answerLanguage?:"en"|"hi"|"auto";
   voiceURI: string;
   speechRate: number;
   speakQuestions: boolean;
@@ -78,6 +80,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
+  answerLanguage:"en",
   voiceURI: "",
   speechRate: 1,
   speakQuestions: true,
@@ -269,6 +272,7 @@ export async function deleteEverything(localOnly = false) {
   const results = await Promise.allSettled([
     clear(sessions), clear(clips), clear(courses), clearNotes(), clearVoice(), clearRounds(),
     Promise.resolve().then(() => {
+      clearUsage();
       clearSolutions();
       clearAnswerDrafts();
       localStorage.removeItem(SETTINGS_KEY);

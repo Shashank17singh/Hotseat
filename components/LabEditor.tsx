@@ -10,6 +10,7 @@ type Result = { actual: Cell[][] | string; columns?: string[]; passed: boolean }
 export function LabEditor({ task, source, onChange, exam = false, inRoom = false, disabled = false }: {
   task: Task; source: string; onChange: (code: string) => void; inRoom?: boolean; exam?: boolean; disabled?: boolean;
 }) {
+  const editor=useRef<HTMLTextAreaElement>(null);
   const [results, setResults] = useState<Result[]>([]);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
@@ -91,8 +92,27 @@ export function LabEditor({ task, source, onChange, exam = false, inRoom = false
     </details> : <div className="lab-example">
       <span>Example</span> <code>solve({(task.cases[0].input as unknown[]).map((v) => JSON.stringify(v)).join(", ")}) returns {JSON.stringify(task.cases[0].expected)}</code>
     </div>}
-    <textarea id="code" className="input input--code" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+    <textarea ref={editor} onKeyDown={event=>{
+      if((event.ctrlKey||event.metaKey)&&event.key==="Enter"&&!exam&&!running&&!disabled){
+        event.preventDefault();
+        if(!remote||consent)run();
+      }
+    }} id="code" className="input input--code" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
       disabled={running || disabled} maxLength={LIMITS.codeChars} value={source} placeholder={task.starter} onChange={(event) => change(event.target.value)} />
+    <div className="code-tools">
+      {["  ","()","[]","{}","=",";",":","_"].map(token=><button type="button" key={token} className="btn"
+        aria-label={token==="  "?"Insert two spaces":"Insert "+token} disabled={running||disabled}
+        onMouseDown={e=>e.preventDefault()} onClick={()=>{
+          const el=editor.current;if(!el)return;
+          const {selectionStart:a,selectionEnd:b}=el;
+          const pair=token.length===2&&token.trim();
+          const snippet=pair?token[0]+source.slice(a,b)+token[1]:token;
+          if(source.length+snippet.length-(b-a)>LIMITS.codeChars)return;
+          change(source.slice(0,a)+snippet+source.slice(b));
+          const caret=a+snippet.length-(pair?1:0);
+          el.focus();requestAnimationFrame(()=>el.setSelectionRange(caret,caret));
+        }}>{token==="  "?"Indent":token}</button>)}
+    </div>
     {remote && <label className="lab-consent">
       <input type="checkbox" checked={consent} disabled={running || disabled} onChange={e => setConsent(e.target.checked)} />
       <span>Allow this browser to send my code and test cases to Wandbox when I run it. Leave out secrets and personal details.</span>

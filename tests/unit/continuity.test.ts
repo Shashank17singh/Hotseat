@@ -5,7 +5,7 @@ import { tracks, type Track } from "@/lib/rounds";
 import { mergeNote, packProgress, unpackProgress, type PracticeNote } from "@/lib/review-data";
 import { PlanSchema } from "@/lib/types";
 
-it("cycles through sixty distinct company scenarios before repeating a set", () => {
+it("cycles through distinct company scenarios before repeating a set", () => {
   const bank = new Set<string>();
   for (const track of Object.keys(tracks) as Track[]) {
     if (track === "general") continue;
@@ -14,9 +14,9 @@ it("cycles through sixty distinct company scenarios before repeating a set", () 
       expect(plan.questions).toHaveLength(15);
       plan.questions.slice(6,10).forEach(q => bank.add(q.question));
     }
-    expect(placementPlan("",0,track)).toEqual(placementPlan("",3,track));
+    expect(placementPlan("",0,track).questions.slice(2)).toEqual(placementPlan("",3,track).questions.slice(2));
   }
-  expect(bank.size).toBe(60);
+  expect(bank.size).toBe(12*(Object.keys(tracks).length-1));
 });
 
 it("keeps summary-only devices compatible and rejects malformed review archives", async () => {

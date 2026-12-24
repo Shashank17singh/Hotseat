@@ -24,7 +24,7 @@ Start as a guest or create a Hotseat account with a username and password. Full 
 
 ### Placement and review
 
-Choose general software practice or a company track for [HCLTech](https://hotseat-black-chi.vercel.app/practice?company=hcltech), [TCS](https://hotseat-black-chi.vercel.app/practice?company=tcs), [Infosys](https://hotseat-black-chi.vercel.app/practice?company=infosys), [Wipro](https://hotseat-black-chi.vercel.app/practice?company=wipro) or [Accenture](https://hotseat-black-chi.vercel.app/practice?company=accenture). Each company track has 12 original scenarios in three sets. Choose a set or let Hotseat rotate the two coding exercises and four company scenarios in each 15-question round. No employer supplies or endorses the questions.
+Choose general software practice or a company track for [HCLTech](https://hotseat-black-chi.vercel.app/practice?company=hcltech), [TCS](https://hotseat-black-chi.vercel.app/practice?company=tcs), [Infosys](https://hotseat-black-chi.vercel.app/practice?company=infosys), [Wipro](https://hotseat-black-chi.vercel.app/practice?company=wipro), [Cognizant](https://hotseat-black-chi.vercel.app/practice?company=cognizant), [Capgemini](https://hotseat-black-chi.vercel.app/practice?company=capgemini) or [Accenture](https://hotseat-black-chi.vercel.app/practice?company=accenture). Each company track has 12 original scenarios in three sets. Choose a set or let Hotseat rotate the two coding exercises and four company scenarios in each 15-question round. No employer supplies or endorses the questions.
 
 In [Resume defence](https://hotseat-black-chi.vercel.app/practice?mode=defence), paste 1–20 claims, one per line. Hotseat builds questions locally using the wording of your claims. A measured result prompts a question about the baseline. An answer about a team project can prompt a follow-up about your own contribution. You can also extract claims with your configured AI provider and edit them before starting. That optional import sends resume text to the provider. Questions can include the claims you pasted, so remove private details before enabling review sync.
 
@@ -304,6 +304,8 @@ npm run e2e
 
 ## Deployment
 
+The scheduled production check verifies that the practice page responds and the revision in the health endpoint matches the GitHub main branch. It checks Supabase availability separately, even if the revision check fails. Vercel deployments require a verified commit. Merge a reviewed pull request on GitHub and check the public alias after deployment.
+
 The application is optimized for deployment on Vercel:
 
 1. Import the repository on [Vercel](https://vercel.com/new).
@@ -320,7 +322,7 @@ Live production deployment: [hotseat-black-chi.vercel.app](https://hotseat-black
 
 ## Known Limitations
 
-- The first voice download is about 52 MB with compressed runtimes. A browser may evict cached files when storage is low.
+- The first voice download is roughly 50–52 MB. Precompressed Brotli runtimes save about 1.47 MB compared with the gzip fallback. A browser may evict cached files when storage is low.
 - Speech-to-text transcription and audio analysis are tuned for English language input.
 - Built-in speech needs WebAssembly and Web Audio. On unsupported devices or after a failed download, Hotseat tries an English browser voice. Questions stay visible if playback fails.
 - Camera checks run in the browser. Groq receives audio for transcription when you submit a recording for transcription. Live captions may use your browser's speech service.
@@ -334,15 +336,27 @@ Hotseat code uses the [MIT License](LICENSE). The [Mithi v1 Edge](https://huggin
 
 ## Placement practice and coding playgrounds
 
+**Build from a job description** matches keywords against the selected set on your device. Review the proposed coding counts and topics before starting. Changing a set keeps matching topics and reports unavailable ones. Save up to 30 named templates per browser profile. Templates include the entered role, project and settings and are included in ZIP backups. The pasted job posting stays in the form.
+
+Use **Interview format** to switch to five-question HR, managerial or group discussion practice. The group discussion simulates other candidates with scripted comments, followed by your response and self-review. These formats work without an API key.
+
+**History** combines a daily JavaScript or SQL challenge, calendar streak, interview countdown and topic scores. A radar chart appears for three or more measured categories. A streak day requires a completed interview with an answer or a perfect all-cases run on the daily task. These device-specific records use your local calendar. Saved reports offer a direct PDF download generated inside the browser. Questions and feedback can contain personal details.
+
+**Settings → Answer language** supports English, Hindi and Hinglish. Maya continues to speak Indian English. Hindi browser captions depend on device support. Hinglish uses automatic detection for recorded transcription and Hindi for live captions. Review mixed-language transcripts before submitting.
+
+**Settings → Personal API usage and estimated cost** uses returned token counts for successful personal text requests and your input/output rates per model. Totals are local estimates. Provider billing can differ due to discounts, cached tokens, retries, audio, missing usage details or failed requests. Reset counters in Settings. Device data deletion also clears them.
+
+For keyboard practice use Ctrl or Cmd + Enter to run examples. Touch screens offer an insert toolbar. Python, Java and C++ still require explicit consent for external execution.
+
 Open **Practice lab** from the home page or Setup. The placement round starts with one JavaScript problem and one SQLite query. Then it covers three resume and project questions, seven technical questions and three behavioural questions. Enter a project name to personalize the interview. These are illustrative questions for practice. The programming tasks rotate across three sets as new interviews are started.
 
 Select **Custom round** in [placement setup](https://hotseat-black-chi.vercel.app/practice) to choose 1–20 questions. Pick up to ten JavaScript and ten SQL questions and tick individual topics like networking, architecture or teamwork. Your total must fit the 20-question limit. The company and question set affect which scenarios appear. Custom rounds draw from the larger exercise bank and can use a timer and strict simulation. **Practise again** on a report reopens that round’s setup on this device. Older reports may lack some settings.
 
-The local bank has **54 JavaScript and 48 SQL exercises**. Search by title, topic or question text. **Run tests** and **Run query** show sample results. **Check all cases** includes additional grading cases and leaves interview scores unchanged. Use the report’s practice button to open the original exercise. The SQL editor shows the schema and sample rows for the selected task.
+The local bank has **54 JavaScript and 48 SQL exercises**. Automatic placement rounds now rotate through the entire bank. Manual sets provide three repeatable starting points. Search by title, topic or question text. **Run tests** and **Run query** show sample results. **Check all cases** includes additional grading cases and leaves interview scores unchanged. Use the report’s practice button to open the original exercise. The SQL editor shows the schema and sample rows for the selected task.
 
 The JavaScript and SQL editors load their runtime for test runs and automatic scoring. A disposable worker runs JavaScript in QuickJS with a 16 MiB runtime budget and a 450 ms deadline per case. SQL runs against fresh in-memory SQLite databases using sql.js. Query results are limited to 50 rows and 12 columns. The page can also stop a run. Standalone editors save code in this browser by profile and exercise. **Reset code** clears a draft. The browser asks again before sending code to an external runner after a reload.
 
-Placement rounds and coding retries run fresh local tests on the submitted code, including when you edit after an earlier test. Each coding score is the percentage of cases passed, rounded to the nearest point. An interview hint deducts five points. The other answers use a checklist. Skipped questions score zero and contribute to the readiness recommendations. In untimed practice, ending early excludes questions you never reached. After a timer starts, ending early submits the draft and scores all remaining blanks as skips.
+Placement rounds and coding retries run fresh local tests on the submitted code, including when you edit after an earlier test. Each coding score uses the percentage of cases passed, rounded to the nearest point. A solution that produces the same output for every case scores zero whenever the expected results vary. The editor still shows how many cases matched. Complexity notes describe target approaches. An interview hint deducts five points. The other answers use a checklist. Skipped questions score zero and contribute to the readiness recommendations. In untimed practice, ending early excludes questions you never reached. After a timer starts, ending early submits the draft and scores all remaining blanks as skips.
 
 Practice runs show the examples. Grading adds extra inputs such as duplicate names, salary ties and repeated characters. These cases are hidden from the editor and shipped in the browser bundle. They are meant for practice and can be inspected in the client code.
 
@@ -350,11 +364,11 @@ In [History](https://hotseat-black-chi.vercel.app/history), open **Score trends 
 
 Choose a readiness group and open its practice plan. Select 7, 14 or 30 days and mark daily exercises complete. Once you save a choice, the plan keeps its dates and focus skills on this device. **Refresh plan** asks before starting over with the latest scores. Company filters have separate plans. Changing the duration keeps checkmarks for unchanged tasks. Tabs share plan updates on the same browser profile.
 
-**Round difficulty** defaults to Adaptive. It starts at medium and uses the average of up to three complete local rounds with the same role and track. Below 50, prompts include guidance. At 80 or higher, prompts ask about additional constraints. Choose a fixed level for consistent practice. **History → Company breakdown** shows local scores and skills for one placement track. The default view includes synced summaries, which omit company names.
+**Round difficulty** defaults to Adaptive. It starts at medium and uses the average of up to three complete local rounds with the same role, track and comparable format. Custom rounds use the same coding counts and discussion topics. Below 50, prompts include guidance. At 80 or higher, prompts ask about additional constraints. Choose a fixed level for consistent practice. **History → Company breakdown** shows local scores and skills for one placement track. The default view includes synced summaries, which omit company names.
 
 Typed interviews support a 15, 30, 45 or 60 minute timer. The deadline starts when you begin. Closing the tab or taking a break leaves the clock running. When time expires, Hotseat submits the current draft for review and scores blank answers as skips. A closed interview checks its deadline when reopened. Untimed practice is the default.
 
-The standalone [Python](https://hotseat-black-chi.vercel.app/practice?mode=python), [Java](https://hotseat-black-chi.vercel.app/practice?mode=java) and [C++](https://hotseat-black-chi.vercel.app/practice?mode=cpp) editors use Wandbox. Each offers the three original algorithm problems. Check the consent box and choose **Run on Wandbox** to send the solution and generated tests directly from your browser. Leave out private data and secrets. The request asks Wandbox not to save a shareable submission. Network availability, provider policies and limits apply. Stopping a request cancels the browser wait. Remote execution may continue.
+The standalone [Python](https://hotseat-black-chi.vercel.app/practice?mode=python), [Java](https://hotseat-black-chi.vercel.app/practice?mode=java) and [C++](https://hotseat-black-chi.vercel.app/practice?mode=cpp) editors use Wandbox. Each offers 54 algorithm exercises with language-specific starter code and sample tests. Use the topic and difficulty filters to find a drill. Each supported language uses the same sample inputs for a given algorithm. Check the consent box and choose **Run on Wandbox** to send the solution and generated tests directly from your browser. Leave out private data and secrets. The request asks Wandbox not to save a shareable submission. Network availability, provider policies and limits apply. Stopping a request cancels the browser wait. Remote execution may continue.
 
 To add an exercise, update `scripts/lab/exercises.mjs`, run `node scripts/build-bank.mjs` and commit the generated `lib/exercises.json`. The unit suite verifies expected outputs against the reference implementations. Browser builds consume the inputs and expected results only.
 

@@ -30,7 +30,16 @@ self.fetch = async (input) => {
     hit = await cache.match(url);
   } catch { /* Storage can be disabled. */ }
   const packed = !hit && /\.(wasm|data)$/.test(url);
-  const response = hit || await fetchFile(packed ? url + ".gz" : url, { credentials: "omit", redirect: "error" });
+  const options={credentials:"omit",redirect:"error"};
+  // Let the browser decode Brotli in the network stack. Keep gzip for
+  // hosting environments that do not serve the precompressed variant.
+  let response=hit;
+  if (packed && self.isSecureContext) {
+    const br=await fetchFile(url+".br",options).catch(()=>null);
+    if(br?.ok && br.headers.get("content-encoding")==="br") response=br;
+    else await br?.body?.cancel().catch(()=>undefined);
+  }
+  response ||= await fetchFile(packed ? url + ".gz" : url, options);
   if (!response.ok) throw new Error("Incomplete voice download");
   let bytes = await new Response(response.body.pipeThrough(new TransformStream({
     transform(chunk, controller) { advance(chunk.byteLength); controller.enqueue(chunk); },
@@ -40,7 +49,7 @@ self.fetch = async (input) => {
     if (magic[0] === 31 && magic[1] === 139) {
       bytes = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
     }
-    loaded += Math.max(0, bytes.byteLength - Number(response.headers.get("content-length") || bytes.byteLength));
+    if (response.headers.get("content-encoding") !== "br") loaded += Math.max(0, bytes.byteLength - Number(response.headers.get("content-length") || bytes.byteLength));
   }
   const headers = { "Content-Type": url.endsWith(".wasm") ? "application/wasm" :
     response.headers.get("Content-Type") || "application/octet-stream" };

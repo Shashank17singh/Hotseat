@@ -7,7 +7,10 @@ import { useEffect, useState } from "react";
 import { LabEditor } from "@/components/LabEditor";
 import { remoteTasks } from "@/lib/remote-lab";
 import { GradeSolution } from "./GradeSolution";
+import {guidance,levelOf} from "@/lib/training";
 import { tasks } from "@/lib/lab";
+import { Workshop } from "./Workshop";
+import {fromJob,panels,panelPlan,remap,topicName,type Panel,type Template} from "@/lib/studio";
 import { CustomRound } from "./CustomRound";
 import { Defence } from "./Defence";
 import { ReviewQueue } from "./ReviewQueue";
@@ -36,7 +39,9 @@ function Placement({initial,prior}: {initial:Track;prior?:Session}) {
   const [minutes,setMinutes] = useState(prior?.timeLimitMinutes ?? 0);
   const [custom,customize] = useState(!!setup?.custom);
   const [mix,setMix] = useState<Mix>(setup?.custom ?? {javascript:1,sql:1,topics:[2,3,4]});
-  const total = custom ? mix.javascript+mix.sql+mix.topics.length : 15;
+  const [panel,setPanel]=useState<Panel|"">(setup?.panel??"");
+  const [notice,notify]=useState("");
+  const total = panel?5:custom ? mix.javascript+mix.sql+mix.topics.length : 15;
   const [checking, setChecking] = useState(false);
   const [name, focus] = tracks[track];
   const router = useRouter();
@@ -48,28 +53,52 @@ function Placement({initial,prior}: {initial:Track;prior?:Session}) {
   useEffect(()=>{
     listSessions().then(rows=>{
       const counts:Record<string,number> = {};
-      for (const key of Object.keys(tracks) as Track[]) counts[key] = rows.filter(s=>s.config.placement && s.config.company===(key==="general"?undefined:tracks[key][0])).length;
+      for (const key of Object.keys(tracks) as Track[]) counts[key] = rows.filter(s=>s.config.placement && !s.practiceSetup?.panel && s.config.company===(key==="general"?undefined:tracks[key][0])).length;
       setRotation(counts);
     }).catch(()=>{});
   },[]);
   const variant = setNumber==="auto" ? rotation[track] ?? 0 : Number(setNumber);
   const options = placementPlan(project,variant,track);
   const [failed, setFailed] = useState(false);
-  async function start() {
+  function switchQuestions(nextTrack:Track,set:string) {
+    const next=set==="auto"?rotation[nextTrack]??0:Number(set);
+    const changed=remap(options.questions,placementPlan(project,next,nextTrack).questions,mix);
+    if(custom){
+      setMix(changed.mix);
+      notify(changed.missing.length?"Unavailable in this set and deselected · "+changed.missing.join(", "):"Kept the selected topics available in this set.");
+    }
+    setTrack(nextTrack);chooseSet(set);
+  }
+  function loadTemplate(t:Template) {
+    setPanel(t.panel);setTrack(t.track);chooseSet(String(t.variant));setLevel(t.level);
+    setDevice(t.device);setMinutes(t.minutes);setStrict(t.strict);setRole(t.role);
+    setProject(t.project);customize(t.custom);setMix(t.mix);notify("");
+  }
+  function generate(text:string) {
+    const suggested=fromJob(text,options.questions);
+    if(!suggested.javascript&&!suggested.sql&&!suggested.topics.length){
+      notify("No matching topics in this set. Try another set or choose topics manually.");return;
+    }
+    setPanel("");customize(true);setMix(suggested);
+    notify("Suggested a custom round. Check the selected topics and edit them below.");
+  }
+  async function start(now:number) {
     if (busy || role.trim().length < 2 || total<1 || total>20) return;
     setBusy(true);
     setFailed(false);
     try {
       const history = await listSessions();
-      const difficulty = roundLevel(level,history,track === "general" ? undefined : name,role);
+      const company=track==="general"||panel ? undefined : name;
+      const chosen=custom&&!panel?mix:undefined;
+      const difficulty = roundLevel(level,history,company,role,chosen,chosen?.topics.map(i=>options.questions[i].competency),panel||undefined);
       const config: InterviewConfig = {
-        placement: true, company: track === "general" ? undefined : name, type: "mixed", role: role.trim(), seniority: "student", persona: "neutral",
+        placement: true, company, type: panel==="hr"?"screening":panel?"behavioral":"mixed", role: role.trim(), seniority: "student", persona: "neutral",
         questionCount: total, difficulty, selfReview: true,
       };
-      const plan = custom ? customPlan(project,variant,track,difficulty,mix) : placementPlan(project,variant,track,difficulty);
+      const plan = panel ? panelPlan(panel,role,difficulty) : custom ? customPlan(project,variant,track,difficulty,mix) : placementPlan(project,variant,track,difficulty);
       const id = crypto.randomUUID();
-      const now = Date.now();
-      await saveSession({ id, config, plan, practiceSetup:{variant,project,custom:custom?mix:undefined}, strict:strict && device === "typed", timeLimitMinutes: device === "typed" ? minutes : 0, createdAt: now, updatedAt: now, turns: [], deviceMode: device, status: "in_progress" });
+
+      await saveSession({ id, config, plan, practiceSetup:{variant,project:panel?"":project,custom:chosen,panel:panel||undefined,fullBank:true}, strict:strict && device === "typed", timeLimitMinutes: device === "typed" ? minutes : 0, createdAt: now, updatedAt: now, turns: [], deviceMode: device, status: "in_progress" });
       router.push("/interview?id=" + id);
     } catch { setFailed(true); setBusy(false); }
   }
@@ -77,28 +106,38 @@ function Placement({initial,prior}: {initial:Track;prior?:Session}) {
   return <div className="lab-grid">
     <section aria-labelledby="round-title">
       <div className="lab-eyebrow">{total} questions · Fresher · {level}</div>
-      <h2 id="round-title">{track === "general" ? "Software placement round" : name + " practice round"}</h2>
-      {custom ? <div className="lab-example"><strong>Your selection</strong>
+      <h2 id="round-title">{panel?panels[panel]:track === "general" ? "Software placement round" : name + " practice round"}</h2>
+      {panel?<div className="lab-example"><p>{panel==="discussion"?"Respond to simulated candidates, challenge an argument and summarise a discussion about AI at work.":"Practise five workplace questions and review your answers against a checklist."}</p></div>:custom ? <div className="lab-example"><strong>Your selection</strong>
         <p>{mix.javascript} JavaScript · {mix.sql} SQL · {mix.topics.length} discussion</p>
-        <p>{mix.topics.map(i=>options.questions[i].competency).join(" · ")}</p>
+        <p>{mix.topics.map(i=>topicName(options.questions,i)).join(" · ")}</p>
         <p>New rounds rotate exercises. Strict mode keeps the same time limit across the whole selection.</p></div> :
       <ol className="lab-plan">{schedule.map(([number, title, note]) =>
         <li key={number}><span>{number}</span><div><strong>{title}</strong><p>{number === "06–12" && track !== "general" ? focus + ", plus core software concepts." : note}</p></div></li>)}</ol>}
     </section>
-    <form className="lab-panel" onSubmit={(e) => { e.preventDefault(); void start(); }}>
+    <form className="lab-panel" onSubmit={(e) => { e.preventDefault(); void start(Date.now()); }}>
       <h2>Set up your round</h2>
       <p className="section__note">No API key needed. Local tests score submitted code using sample and hidden cases. Use a checklist to review other answers.</p>
+      <label className="field">Interview format
+        <select className="input" value={panel} onChange={e=>{setPanel(e.target.value as Panel|"");notify("");}}>
+          <option value="">Software placement</option>
+          {Object.entries(panels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+      <Workshop current={{track,variant,level,role,project:panel?"":project,strict,minutes,device,panel,custom,mix}}
+        apply={loadTemplate} generate={generate} valid={total>0&&total<=20&&role.trim().length>=2}/>
+      {notice&&<p role="status" className="notice">{notice}</p>}
+      {!panel&&<>
       <div className="field">
         <label className="field__label" htmlFor="track">Company practice</label>
-        <select id="track" className="input" value={track} onChange={(e) => setTrack(e.target.value as Track)}>
+        <select id="track" className="input" value={track} onChange={(e) => switchQuestions(e.target.value as Track,setNumber)}>
           {Object.entries(tracks).map(([id, [title]]) => <option key={id} value={id}>{title}</option>)}
         </select>
         <p className="field__help">Independent practice scenarios. Companies do not supply or endorse these questions.</p>
       </div>
       <label className="field"><span className="field__label">Question set</span>
-        <select className="input" value={setNumber} onChange={e => chooseSet(e.target.value)}>
+        <select className="input" value={setNumber} onChange={e => switchQuestions(track,e.target.value)}>
           <option value="auto">Rotate automatically</option>
-          {setup && setup.variant>2 && <option value={setup.variant}>Previous rotation · Set {setup.variant%3+1}</option>}
+          {Number(setNumber)>2 && <option value={setNumber}>Saved rotation {Number(setNumber)+1}</option>}
           {[0,1,2].map(n => <option key={n} value={n}>Set {n+1}</option>)}
         </select>
         <span className="field__help">{track === "general" ? "Each set changes the coding exercises." : "Each set changes both coding exercises and four company scenarios."}</span>
@@ -106,11 +145,11 @@ function Placement({initial,prior}: {initial:Track;prior?:Session}) {
       <label className="tick strict-choice"><input type="checkbox" checked={custom} onChange={e=>customize(e.target.checked)}/>
         <span>Custom round<small>Pick coding counts and individual topics for a shorter drill or a full simulation.</small></span>
       </label>
-      {custom && <CustomRound mix={mix} update={setMix} questions={options.questions}/>}
+      {custom && <CustomRound mix={mix} update={setMix} questions={options.questions}/>}</>}
       <label className="field"><span className="field__label">Target role</span>
         <input className="input" value={role} maxLength={120} required minLength={2} onChange={(e) => setRole(e.target.value)} /></label>
-      <label className="field"><span className="field__label">Project from your resume (optional)</span>
-        <input className="input" value={project} maxLength={80} placeholder="Project name" onChange={(e) => setProject(e.target.value)} /></label>
+      {!panel&&<label className="field"><span className="field__label">Project from your resume (optional)</span>
+        <input className="input" value={project} maxLength={80} placeholder="Project name" onChange={(e) => setProject(e.target.value)} /></label>}
       <label className="field"><span className="field__label">Answer mode</span>
         <select className="input" value={device} onChange={(e) => {setStrict(false);setDevice(e.target.value as DeviceMode);}}>
           <option value="typed">Type answers</option><option value="microphone">Microphone</option><option value="camera">Camera and microphone</option>
@@ -122,7 +161,7 @@ function Placement({initial,prior}: {initial:Track;prior?:Session}) {
       </details>
       <p className="field__help">Maya reads the questions aloud when voice is enabled in <Link href="/settings#voice-head">Settings</Link>. The first download is about 52 MB.</p>
       {failed && <p role="alert" className="notice">Could not save your round. Check browser storage and try again.</p>}
-      <button className="btn btn--primary btn--large" disabled={busy || total<1 || total>20 || role.trim().length < 2}>{busy ? "Preparing…" : "Start placement interview"}</button>
+      <button className="btn btn--primary btn--large" disabled={busy || total<1 || total>20 || role.trim().length < 2}>{busy ? "Preparing…" : panel?"Start "+panels[panel].toLowerCase():"Start placement interview"}</button>
     </form>
   </div>;
 }
@@ -158,13 +197,37 @@ export function Practice() {
   const available = playgroundTasks.filter((task) => task.language === mode);
   const [filters,setFilters] = useState<Record<string,string>>({});
   const search = filters[mode] ?? "";
-  const matches = available.filter(t=>(t.title+" "+t.topic+" "+t.prompt).toLowerCase().includes(search.toLowerCase().trim()));
+  const [facets,setFacets]=useState<Record<string,{topic:string;level:string}>>({});
+  const {topic,level}=facets[mode]??{topic:"",level:""};
+  const matches = available.filter(t=>(!topic||t.topic===topic)&&(!level||levelOf(t)===level)&&(t.title+" "+t.topic+" "+t.prompt).toLowerCase().includes(search.toLowerCase().trim()));
   const exercise = params.get("exercise") ?? "";
   const selectionKey = mode+"/"+exercise;
   const task = matches.find((t) => t.id === (selected[selectionKey] ?? exercise)) ?? matches[0];
-  const browse = available.length>3 && <label className="field"><span className="field__label">Find an exercise · {matches.length} of {available.length}</span>
-    <input type="search" className="input" value={search} placeholder={mode==="sql"?"Try joins or ranking":"Try arrays or strings"}
-      onChange={e=>setFilters({...filters,[mode]:e.target.value})}/></label>;
+  function filter(query:string,nextTopic:string,nextLevel:string){
+    setFacets({...facets,[mode]:{topic:nextTopic,level:nextLevel}});
+    setFilters({...filters,[mode]:query});
+    const candidates=available.filter(t=>(!nextTopic||t.topic===nextTopic)&&(!nextLevel||levelOf(t)===nextLevel)&&
+      (t.title+" "+t.topic+" "+t.prompt).toLowerCase().includes(query.trim().toLowerCase()));
+    const current=task?.id??selected[selectionKey]??exercise;
+    const preferred=candidates.find(t=>t.id===current)??candidates[0];
+    if(preferred)setSelected({...selected,[selectionKey]:preferred.id});
+  }
+  const browse = <div className="exercise-filters">
+    <label className="field"><span className="field__label">Find an exercise · {matches.length} of {available.length}</span>
+      <input type="search" className="input" value={search} placeholder={mode==="sql"?"Try joins or ranking":"Try arrays or strings"}
+        onChange={e=>filter(e.target.value,topic,level)}/></label>
+    <div className="lab-pair">
+      <label className="field">Topic<select className="input" value={topic} onChange={e=>filter(search,e.target.value,level)}>
+        <option value="">All topics</option>
+        {[...new Set(available.map(t=>t.topic))].sort().map(t=><option key={t}>{t}</option>)}
+      </select></label>
+      <label className="field">Difficulty<select className="input" value={level} onChange={e=>filter(search,topic,e.target.value)}>
+        <option value="">All levels</option>
+        {["Easy","Medium","Hard"].map(t=><option key={t}>{t}</option>)}
+      </select></label>
+    </div>
+    {(search||topic||level)&&<button type="button" className="textlink" onClick={()=>filter("","","")}>Clear filters</button>}
+  </div>;
   const saved = task && (saves[task.id] ?? true);
   function write(code: string, force = false) {
     if (!task) return;
@@ -192,10 +255,10 @@ export function Practice() {
             {matches.map((t, i) => <option value={t.id} key={t.id}>{i + 1}. {t.title}</option>)}
           </select>
         </label>
-        <div className="lab-eyebrow">{task.topic} · {task.cases.length} tests</div>
+        <div className="lab-eyebrow">{levelOf(task)} · {task.topic} · {task.cases.length} tests</div>
         <h2 id="task-title">{task.title}</h2>
         <p>{task.prompt}</p>
-        <details className="lab-example" key={task.id}><summary>Show hint</summary><p>{task.hint}</p></details>
+        <details className="lab-example" key={task.id}><summary>Show hint</summary><p>{task.hint}</p><p>{guidance(task)}</p></details>
         <p className="field__help">{mode === "sql" ? "Use a single SQLite SELECT or WITH query. Each test gets a fresh database. Column order and row order count." : mode === "javascript" ? "Keep the function name solve. Return the value directly. Each test runs separately in QuickJS." :
           "Keep the solve signature and return the result without printing. All tests run together. " +
           (mode === "java" ? "Hotseat supplies the Main class and java.util imports." : mode === "cpp" ? "Standard library headers and namespace std are included." : "Use Python 3.")}</p>

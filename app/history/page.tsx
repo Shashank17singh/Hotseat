@@ -11,6 +11,7 @@ import type { Session } from "@/lib/types";
 import { currentCode, lastSyncIssue, syncedProgress } from "@/lib/sync";
 import type { Summary } from "@/lib/summaries";
 import { Readiness } from "./Readiness";
+import { Preparation } from "./Preparation";
 import { SkillProgress } from "./SkillProgress";
 
 const shortDate = (time: number) => new Date(time).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -46,9 +47,9 @@ export default function HistoryPage() {
   const localIds = new Set(sessions?.map((s) => s.id));
   const extras = (synced ?? []).filter((s) => !localIds.has(s.id));
   const scored = [
-    ...(sessions ?? []).flatMap((s) => s.report && !s.config.selfReview
+    ...(sessions ?? []).flatMap((s) => s.report && s.report.questions.every(q=>q.assessed) && !s.config.selfReview
       ? [{ createdAt: s.createdAt, config: s.config, score: s.report.overall }] : []),
-    ...extras.flatMap((s) => s.kind === "interview" && !s.config.selfReview
+    ...extras.flatMap((s) => s.kind === "interview" && (!s.coverage||s.coverage.assessed===s.coverage.total) && !s.config.selfReview
       ? [{ createdAt: s.date, config: s.config, score: s.overall }] : []),
   ].sort((a, b) => a.createdAt - b.createdAt);
 
@@ -67,6 +68,7 @@ export default function HistoryPage() {
         {failed && <div className="notice" role="alert">Your history could not be opened. Private browsing can block local storage.</div>}
         {!failed && sessions === null && <div className="skeleton" role="status" aria-label="Loading history" />}
         {issue && <p role="alert" className="notice">{issue} <Link href="/settings">Check settings</Link></p>}
+        {sessions && <Preparation sessions={sessions}/>}
         {sessions?.length === 0 && !extras.length && (
           <div className="empty">
             <h2>No interviews yet</h2>
