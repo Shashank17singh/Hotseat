@@ -139,6 +139,18 @@ test("backup restores reports and plans into another profile without changing pr
     await page.getByLabel("Plan length").selectOption(String(n));
     await expect(page.locator(".ready-week li")).toHaveCount(n);
   }
+  // Keep the save queued until this document exits. A checkmark shown just
+  // before navigation must still reach the backup, even on a busy device.
+  await page.waitForFunction(() => Object.keys(localStorage).some(key =>
+    key.includes("/plan/") && JSON.parse(localStorage.getItem(key)!).days === 30));
+  await page.evaluate(() => new Promise<void>(resolve => {
+    const path = Object.keys(localStorage).find(key => key.includes("/plan/"))!;
+    const lock = "hotseat/" + path.slice(path.indexOf("plan/"));
+    void navigator.locks.request(lock, () => {
+      resolve();
+      return new Promise<void>(() => {});
+    });
+  }));
   await page.locator(".ready-week input").first().check();
   await page.goto("/practice?mode=javascript");
   await page.locator("#code").fill("archived");
