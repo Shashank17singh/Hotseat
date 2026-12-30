@@ -1,8 +1,24 @@
-# Hotseat
+<div align="center">
 
-Practise a job interview with spoken questions and typed or recorded answers. Choose an AI interviewer or use guided practice without an API key.
+# Hotseat - AI Mock Interview & Practice Platform
 
-[Open Hotseat](https://hotseat-black-chi.vercel.app/) · [Placement practice](https://hotseat-black-chi.vercel.app/practice) · [Resume defence](https://hotseat-black-chi.vercel.app/practice?mode=defence) · [Project deep dive](https://hotseat-black-chi.vercel.app/practice?mode=defence&project=1) · [Review answers](https://hotseat-black-chi.vercel.app/practice?mode=review) · [Sign in](https://hotseat-black-chi.vercel.app/settings#account)
+**Practice job interviews with spoken questions, typed or recorded answers, AI interviewers, and guided practice without requiring an API key**
+
+![Next.js](https://img.shields.io/badge/Next.js-App%20Router-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-Full--Stack-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-Frontend-20232A?style=for-the-badge&logo=react&logoColor=white)
+![Whisper](https://img.shields.io/badge/Whisper-Speech%20AI-412991?style=for-the-badge&logo=openai&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-Deployed-000000?style=for-the-badge&logo=vercel&logoColor=white)
+
+</div>
+
+---
+
+![Hotseat System Architecture](Hotseat.jpg)
+
+> **Live Deployments:**
+> * **Interactive Web App (Vercel):** [hotseat-black-chi.vercel.app](https://hotseat-black-chi.vercel.app/)
+> * **Quick Modes:** [Placement Practice](https://hotseat-black-chi.vercel.app/practice) | [Resume Defence](https://hotseat-black-chi.vercel.app/practice?mode=defence) | [Project Deep Dive](https://hotseat-black-chi.vercel.app/practice?mode=defence&project=1) | [Review Answers](https://hotseat-black-chi.vercel.app/practice?mode=review)
 
 ```
 Interviewer: "You led the move from cron jobs to a queue. What failed first?"

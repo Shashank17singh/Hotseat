@@ -65,7 +65,7 @@ export function Readiness({ sessions, synced }: { sessions: Session[]; synced: S
     {count>0 && <dl className="ready-numbers">
       <div><dt>Latest</dt><dd>{latest}<small>/100</small></dd></div>
       <div><dt>Average · last {Math.min(5, count)}</dt><dd>{average}</dd></div>
-      <div><dt>Change</dt><dd>{change === undefined ? "—" : (change > 0 ? "+" : "") + change}</dd></div>
+      <div><dt>Change</dt><dd>{change === undefined ? " - " : (change > 0 ? "+" : "") + change}</dd></div>
       <div><dt>Completed</dt><dd>{count}</dd></div>
     </dl>}
     {group.recent.length>0 && <details className="readiness-breakdown">

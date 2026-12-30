@@ -3,8 +3,8 @@ import type { InterviewPlan, ResumeProfile, TurnReply, TurnRequest } from "./typ
 
 export function profileClaims(profile: ResumeProfile) {
   return [
-    ...profile.projects.map(p => [p.name,p.description,p.tech.join(", ")].filter(Boolean).join(" — ")),
-    ...profile.experience.flatMap(job => job.highlights.map(line => [job.org,line].filter(Boolean).join(" — "))),
+    ...profile.projects.map(p => [p.name,p.description,p.tech.join(", ")].filter(Boolean).join(" - ")),
+    ...profile.experience.flatMap(job => job.highlights.map(line => [job.org,line].filter(Boolean).join(" - "))),
     ...profile.skills,
   ].filter(Boolean).slice(0,20).map(s => s.slice(0,260)).join("\n");
 }

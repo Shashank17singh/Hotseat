@@ -181,7 +181,7 @@ export function voiceChunks(sentence: string) {
       whole + " point " + [...fraction].map(d => digits[+d]).join(" "))
     .replace(/\d+/g, (n) => " " + numberName(n) + " ")
     .replace(/\b[A-Z]{2,5}\b/g, (word) => /^(STAR|REST|NASA|JSON)$/.test(word) ? word : [...word].join(" "))
-    .replace(/[^a-zA-Z .,?!'"():;’“”–—-]/g, " ").replace(/\s+/g, " ").replace(/ +([.,?!])/g, "$1").trim();
+    .replace(/[^a-zA-Z .,?!'"():;’“”– - -]/g, " ").replace(/\s+/g, " ").replace(/ +([.,?!])/g, "$1").trim();
   const chunks: string[] = [];
   let rest = text;
   while (rest.length > 100) {
